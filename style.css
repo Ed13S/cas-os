@@ -10,3 +10,24 @@ dialog hr{border:0;border-top:1px solid #cad8d6;margin:12px 0}
 #calcLink ul{list-style:none;margin:6px 0;padding:0;max-height:180px;overflow:auto}
 #calcLink li{padding:2px 0}
 #clOut{display:block;margin:8px 0;min-height:1.2em}
+
+/* touch screens (iPad): bigger keys, no auto-zoom on focus, wider calculator */
+html{-webkit-text-size-adjust:100%}
+button,.keys button,.letters button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.keys button,.letters button,.side button,.pad button{-webkit-user-select:none;user-select:none}
+#kbToggle.on{background:#cf6620}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+@media (pointer:coarse){
+  input,textarea,select{font-size:16px !important}
+  .keys button{min-height:48px;font-size:18px}
+  .letters button{min-height:40px;font-size:14px}
+  .side button{min-height:44px}
+  .bar button{font-size:13px;padding:8px 10px}
+  .row input{padding:9px 5px}
+}
+@media (min-width:700px) and (pointer:coarse){
+  .device{width:min(860px,95vw)}
+  .hardware{grid-template-columns:80px 140px 1fr}
+  .pad{width:136px;height:136px}
+  .screen{min-height:460px}
+}

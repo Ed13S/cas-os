@@ -64,6 +64,15 @@
       return btoa(s);
     },
     b64dec = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  // On a touchscreen the calculator's own keys are used and the iPad keyboard stays hidden
+  // (it covers the screen and capitalises "Solve"). The ⌨ button in the bar switches it on.
+  function useSystemKeyboard() {
+    let v = null;
+    try { v = localStorage.getItem("cas-os-system-keyboard"); } catch (e) { /* storage blocked */ }
+    if (v === "1") return true;
+    if (v === "0") return false;
+    return !(window.matchMedia && matchMedia("(pointer: coarse)").matches);
+  }
   function render() {
     let p = page(),
       v =
@@ -97,7 +106,9 @@
               i +
               '" value="' +
               esc(r.input) +
-              '" placeholder="Type a calculation"><output>' +
+              '" placeholder="Type a calculation" inputmode="' +
+              (useSystemKeyboard() ? "text" : "none") +
+              '" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><output>' +
               esc(r.output) +
               "</output>" +
               (r.note ? '<small class="note">' + esc(r.note) + "</small>" : "") +
@@ -155,7 +166,10 @@
     let p = page();
     if (p.kind === "calculator") {
       document.querySelectorAll("[data-row]").forEach((x) => {
-        x.onfocus = () => (selected = +x.dataset.row);
+        x.onfocus = () => {
+          selected = +x.dataset.row;
+          try { x.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { /* old browser */ }
+        };
         x.oninput = () => {
           prettify(x);
           p.rows[+x.dataset.row].input = x.value;
@@ -882,6 +896,17 @@
     $("#commands").showModal();
   };
   window.__openMenu = openMenu;
+  // Calculator keys must not steal focus from the row being typed in (it would drop the caret and, on iPad, flash the keyboard).
+  document.querySelectorAll(".keys button,.letters button,.side button,.pad button").forEach((b) => b.addEventListener("pointerdown", (e) => e.preventDefault()));
+  const kb = $("#kbToggle");
+  if (kb) {
+    const paint = () => { kb.classList.toggle("on", useSystemKeyboard()); kb.title = useSystemKeyboard() ? "Using the device keyboard" : "Using the calculator keys"; };
+    kb.onclick = () => {
+      try { localStorage.setItem("cas-os-system-keyboard", useSystemKeyboard() ? "0" : "1"); } catch (e) { /* storage blocked */ }
+      paint(); render();
+    };
+    paint();
+  }
   try {
     render();
   } catch (e) {

@@ -102,7 +102,23 @@
       }
     } finally { busy = false; }
   }
+  const usbOk = () => !!(link && link.supported());
+  /** No USB here (iPad/Safari/Firefox): hand the file over instead - share sheet if there is one, else a download. */
+  async function saveMany(items) {
+    for (const it of items) {
+      const name = String(it.path).split("/").pop();
+      const file = new File([it.bytes], name, { type: "application/octet-stream" });
+      try {
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); continue; }
+      } catch (e) { if (e && e.name === "AbortError") continue; }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(file); a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+    say("Saved " + items.length + " file" + (items.length === 1 ? "" : "s") + ". Open them on the calculator with TI-Nspire software, or use the Mac app / Chrome on a computer to send over USB.");
+  }
   async function sendMany(items) {
+    if (!usbOk()) return saveMany(items);
     const res = await link.sendTree(items, folder, {
       overwrite: async (p) => confirm(p + " is already on the calculator. Replace it?"),
       onItem: (i, n, p, s) => say(s + " (" + (i + 1) + "/" + n + ") " + p),
@@ -116,7 +132,15 @@
     if (!d.dataset.wired) {
       d.dataset.wired = "1";
       link = CalcLink.create({});
-      if (!link.supported()) say("This browser can't talk to calculators over USB. Use Chrome or Edge, or download the file and send it with TI software.");
+      if (!link.supported()) {
+        const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        $("#clStatus").textContent = ios
+          ? "iPad and iPhone can't send to a calculator over USB (Apple doesn't allow it in any browser)."
+          : "This browser can't talk to calculators over USB. Use Chrome or Edge, or the CAS OS Mac app.";
+        say("You can still save the files from here: the buttons below hand them to Files / share sheet.");
+        $("#clConnect").hidden = true; $("#clBrowse").hidden = false;
+        for (const id of ["#clPath", "#clUp", "#clNew", "#clList", "#clFiles", "#clDir"]) { const e = $(id); const t = e.closest("label") || e; t.hidden = true; }
+      }
       $("#clConnect").onclick = () => guard(async () => {
         say("Connecting…");
         const info = await link.connect();
@@ -166,6 +190,7 @@
   /** Called by Save buttons: send bytes under a name to the open dialog's current folder. */
   async function offer(name, bytes) {
     await open();
+    if (!usbOk()) return saveMany([{ path: name, bytes }]);
     if (link && link.connected) return sendMany([{ path: name, bytes }]);
     say("Connect your calculator, then press the Send button again.");
   }
