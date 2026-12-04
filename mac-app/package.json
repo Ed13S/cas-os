@@ -1,0 +1,30 @@
+{
+  "name": "cas-os-mac",
+  "productName": "CAS OS",
+  "version": "1.0.0",
+  "description": "CAS OS as a Mac app, with USB transfer to TI-Nspire calculators",
+  "main": "main.js",
+  "license": "GPL-3.0-or-later",
+  "author": "Ed13S",
+  "scripts": {
+    "prepare-app": "node prepare.js",
+    "start": "node prepare.js && electron .",
+    "dist": "node prepare.js && electron-builder --mac --universal --publish never"
+  },
+  "build": {
+    "appId": "com.ed13s.casos",
+    "productName": "CAS OS",
+    "files": ["main.js", "app/**/*", "package.json"],
+    "mac": {
+      "category": "public.app-category.education",
+      "target": ["dmg", "zip"],
+      "identity": null,
+      "extendInfo": { "NSUSBUsageDescription": "CAS OS talks to your TI-Nspire calculator over USB." }
+    },
+    "dmg": { "title": "CAS OS" }
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  }
+}
