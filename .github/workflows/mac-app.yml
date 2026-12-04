@@ -23,7 +23,7 @@ jobs:
       - name: Install app packages
         working-directory: mac-app
         run: npm install --no-audit --no-fund
-      - name: Build the app (universal: Apple Silicon + Intel)
+      - name: Build the app, universal (Apple Silicon and Intel)
         working-directory: mac-app
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
