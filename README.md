@@ -95,3 +95,8 @@ The USB code in `vendor/nspirelink/` is GPL-3.0-or-later (see its LICENSE). It h
 This project is licensed under GPL-3.0-or-later (see LICENSE), because it includes the GPL-licensed nspirelink code in vendor/nspirelink/.
 
 **More UDF options:** *Copy UDFs with LibPub (for MyLib)* in the USB dialog gives you every definition as `Define LibPub …`. Paste it into a Calculator page in TI-Nspire Student Software, save the document into `MyLib`, then Refresh Libraries on the calculator. In **Docs**, *Export Define lines as a calculator installer .tns* turns any `Define` lines you typed on a CAS OS Calculator page into an installer file.
+
+## Mac app and iPad
+
+- **Mac app** (USB works, Safari can't do it): see `mac-app/README.md`. Build it from **Actions → Build Mac app**.
+- **iPad**: tap the calculator rows and use the on-screen keys (the iPad keyboard stays hidden); the **⌨** button in the top bar switches the device keyboard on. iPad can't send over USB (Apple blocks it), so the send buttons save the file to Files / the share sheet instead.
