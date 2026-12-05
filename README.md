@@ -1,22 +1,17 @@
 # CAS OS
 
-A TI-Nspire-style student calculator that runs in the browser. No build step, no server: open `index.html` (or host the folder on GitHub Pages).
+A TI-Nspire-style student calculator that runs in the browser. Free, with nothing to install.
 
 - **CAS maths:** solve, factor, expand, simplify, derivatives, integrals, limits, logs and more, with a menu laid out like the TI-Nspire CX II CAS.
 - **Graphs:** up to four functions, zoom, auto zoom, trace, and automatic intercepts, turning points and intersections.
 - **TI-Nspire files:** open, edit and create `.tns` files, including a no-code Notes / Flashcards builder that produces a Lua app for the calculator.
 - **AI tutor:** plain-English maths questions go to an OpenRouter model.
 
-## Quick start
+## Open it
 
-```
-git clone https://github.com/Ed13S/cas-os.git
-cd cas-os
-npm install          # only needed for the tests
-python3 -m http.server 8000
-```
+**Use it online: <https://ed13s.github.io/cas-os/>**
 
-Then open http://localhost:8000. The page loads math.js and Algebrite from a CDN, so it needs an internet connection the first time.
+Nothing to install and no account. It loads math.js and Algebrite from a CDN, so you need an internet connection the first time.
 
 ## Using it
 
@@ -41,36 +36,9 @@ Limits: the Notes, Calculator and Lua pages inside `.tns` files saved by TI's ow
 
 See [USER_MANUAL.md](USER_MANUAL.md) for more detail.
 
-## AI tutor key
+## AI tutor
 
-Put an OpenRouter key in `config.js`:
-
-```js
-window.CAS_CONFIG = { openrouterKey: "sk-or-..." };
-```
-
-The site is public, so anyone can read that file. Use a key with a low spending limit and never reuse a key that has been exposed.
-
-## Project layout
-
-| File | Purpose |
-|---|---|
-| `index.html`, `style.css`, `app.js` | The calculator interface |
-| `engine.js` | Parses input, repairs brackets, picks the command, runs it (pure logic, tested in Node) |
-| `graph.js` | Graph maths and canvas view |
-| `tns.js`, `tns-constants.js` | `.tns` reader/writer and the Lua viewer generator |
-| `docs/gemini-gem/` | Instructions and templates for a Gemini Gem that writes TI-Nspire Lua |
-| `tools/` | Script that regenerates the Gem files |
-| `legacy/` | Old unused modules, kept for reference |
-| `tests/` | Engine, graph, `.tns` and Lua tests |
-
-## Tests
-
-```
-npm test
-```
-
-Covers the engine, graphing, `.tns` files (compared against the Luna reference writer) and the generated Lua (run in a Lua interpreter with a mock Nspire API). Not tested: a real calculator.
+Plain-English maths questions go to an AI tutor. If the tutor is not switched on for the site, those questions will not get an answer, but all the maths, graphing and `.tns` features still work.
 
 ## Credits
 
