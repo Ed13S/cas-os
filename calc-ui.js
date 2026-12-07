@@ -3,7 +3,7 @@
   const TNS = typeof window !== "undefined" ? window.TNS : require("./tns.js");
   const $ = (s, r) => (r || document).querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  let link = null, folder = "/", busy = false;
+  let link = null, folder = "/", busy = false, pending = null;
 
   // Lua program that defines every UDF when it runs (experimental: relies on math.eval).
   function udfInstallerLua(text) {
@@ -147,7 +147,10 @@
         $("#clStatus").textContent = "Connected: " + ((info && (info.name || info.model)) || "TI-Nspire");
         $("#clConnect").hidden = true; $("#clDisc").hidden = false; $("#clBrowse").hidden = false;
         say(""); folder = "/"; await refresh();
+        // A file was waiting (the user pressed Send before connecting): send it now.
+        if (pending) { const it = pending; pending = null; await sendMany([it]); }
       });
+      d.addEventListener("close", () => { pending = null; });
       $("#clDisc").onclick = () => guard(async () => {
         await link.disconnect();
         $("#clStatus").textContent = "Not connected."; $("#clConnect").hidden = false; $("#clDisc").hidden = true; $("#clBrowse").hidden = true;
@@ -192,7 +195,8 @@
     await open();
     if (!usbOk()) return saveMany([{ path: name, bytes }]);
     if (link && link.connected) return sendMany([{ path: name, bytes }]);
-    say("Connect your calculator, then press the Send button again.");
+    pending = { path: name, bytes };
+    say("Press Connect calculator. “" + name + "” will be sent as soon as it's connected.");
   }
 
   if (typeof document === "undefined") { module.exports = { guideLua, udfInstallerLua, programEditorInstaller, libPubText, docDefines }; return; }
