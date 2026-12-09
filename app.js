@@ -66,6 +66,13 @@
     b64dec = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   // On a touchscreen the calculator's own keys are used and the iPad keyboard stays hidden
   // (it covers the screen and capitalises "Solve"). The ⌨ button in the bar switches it on.
+  // Typeset editor: real fractions, roots and powers as you type (MathLive). Falls back to plain text if it did not load.
+  function typesetOn() {
+    if (!(window.customElements && customElements.get("math-field")) || !window.MathEdit) return false;
+    try { return localStorage.getItem("cas-os-typeset") !== "0"; } catch (e) { return true; }
+  }
+  const isMF = (x) => x && x.tagName === "MATH-FIELD";
+  let focusRow = false;
   function useSystemKeyboard() {
     let v = null;
     try { v = localStorage.getItem("cas-os-system-keyboard"); } catch (e) { /* storage blocked */ }
@@ -102,13 +109,11 @@
               (i === selected ? "sel" : "") +
               '"><i>' +
               (i + 1) +
-              '</i><div><input data-row="' +
-              i +
-              '" value="' +
-              esc(r.input) +
-              '" placeholder="Type a calculation" inputmode="' +
-              (useSystemKeyboard() ? "text" : "none") +
-              '" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><output>' +
+              '</i><div>' +
+              (typesetOn()
+                ? '<math-field data-row="' + i + '" placeholder="Type a calculation"></math-field>'
+                : '<input data-row="' + i + '" value="' + esc(r.input) + '" placeholder="Type a calculation" inputmode="' + (useSystemKeyboard() ? "text" : "none") + '" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">') +
+              "<output>" +
               esc(r.output) +
               "</output>" +
               (r.note ? '<small class="note">' + esc(r.note) + "</small>" : "") +
@@ -166,13 +171,34 @@
     let p = page();
     if (p.kind === "calculator") {
       document.querySelectorAll("[data-row]").forEach((x) => {
+        const row = p.rows[+x.dataset.row];
         x.onfocus = () => {
           selected = +x.dataset.row;
           try { x.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { /* old browser */ }
         };
+        if (isMF(x)) {
+          x.mathVirtualKeyboardPolicy = "manual"; // our own keys; no second keyboard
+          x.smartMode = false;
+          x.inlineShortcuts = MathEdit.SHORTCUTS;
+          x.inputMode = useSystemKeyboard() ? "text" : "none";
+          x.value = row.latex || MathEdit.textToLatex(row.input, CASEngine.normalize);
+          x.addEventListener("input", () => {
+            row.latex = x.value;
+            row.input = MathEdit.latexToText(x.value);
+            persist();
+          });
+          x.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              evaluate(+x.dataset.row);
+            }
+          }, true);
+          return;
+        }
         x.oninput = () => {
           prettify(x);
-          p.rows[+x.dataset.row].input = x.value;
+          row.input = x.value;
+          delete row.latex;
           persist();
         };
         x.onkeydown = (e) => {
@@ -182,6 +208,11 @@
           }
         };
       });
+      if (focusRow) {
+        focusRow = false;
+        const f = document.querySelector('[data-row="' + selected + '"]');
+        if (f) f.focus();
+      }
       $("#addRow").onclick = addRow;
     } else if (["notes", "geometry", "statistics", "spreadsheet"].includes(p.kind))
       $("#notes").oninput = (e) => {
@@ -230,15 +261,32 @@
     }
     if (i === rows.length - 1) rows.push({ input: "", output: "" });
     selected = Math.min(i + 1, rows.length - 1);
+    focusRow = true;
     render();
   }
   function addRow() {
     page().rows.push({ input: "", output: "" });
     selected = page().rows.length - 1;
+    focusRow = true;
     render();
   }
   function activeInput() {
-    return document.querySelector(".sel input") || document.querySelector("[data-row]");
+    return document.querySelector(".sel [data-row]") || document.querySelector("[data-row]");
+  }
+  // The calculator's keys, as LaTeX for the typeset editor.
+  function mfInsert(x, v) {
+    x.focus();
+    if (v === "del") return x.executeCommand("deleteBackward");
+    let m;
+    if (v === "^") return x.insert("^{#?}");
+    if (v === "/") return x.insert("\\frac{#@}{#?}");
+    if (v === "*") return x.insert("\\cdot ");
+    if (v === "sqrt(") return x.insert("\\sqrt{#?}");
+    if ((m = /^([A-Za-z]+)\($/.exec(v))) {
+      const f = m[1], known = { sin: 1, cos: 1, tan: 1, ln: 1, log: 1, exp: 1 };
+      return x.insert(known[f] ? "\\" + f + "\\left(#?\\right)" : "\\operatorname{" + f + "}\\left(#?\\right)");
+    }
+    x.insert(v);
   }
   /** Show x^2 as x², log_10 as log₁₀ etc. while typing, keeping the caret where it was. */
   function prettify(x) {
@@ -252,6 +300,11 @@
   function insert(v) {
     let x = activeInput();
     if (!x) return;
+    if (isMF(x)) {
+      mfInsert(x, v);
+      x.dispatchEvent(new Event("input")); // make sure the row text is saved right away
+      return;
+    }
     let a = x.selectionStart,
       b = x.selectionEnd;
     if (v === "del") x.value = x.value.slice(0, a - (a === b ? 1 : 0)) + x.value.slice(b);
@@ -856,6 +909,9 @@
           render();
           const row = document.querySelector('[data-row="' + selected + '"]');
           if (row) row.focus();
+        } else if (isMF(x) && (d === "left" || d === "right")) {
+          x.focus();
+          x.executeCommand(d === "right" ? "moveToNextChar" : "moveToPreviousChar");
         } else if (x && (d === "left" || d === "right")) {
           const at = Math.max(0, Math.min(x.value.length, (x.selectionStart == null ? x.value.length : x.selectionStart) + (d === "right" ? 1 : -1)));
           x.focus();
@@ -898,6 +954,20 @@
   window.__openMenu = openMenu;
   // Calculator keys must not steal focus from the row being typed in (it would drop the caret and, on iPad, flash the keyboard).
   document.querySelectorAll(".keys button,.letters button,.side button,.pad button").forEach((b) => b.addEventListener("pointerdown", (e) => e.preventDefault()));
+  if (window.MathfieldElement) {
+    MathfieldElement.soundsDirectory = null;
+    MathfieldElement.plonkSound = null;
+    MathfieldElement.keypressSound = null;
+  }
+  const ts = $("#tsToggle");
+  if (ts) {
+    ts.classList.toggle("on", typesetOn());
+    ts.onclick = () => {
+      try { localStorage.setItem("cas-os-typeset", typesetOn() ? "0" : "1"); } catch (e) { /* storage blocked */ }
+      ts.classList.toggle("on", typesetOn());
+      render();
+    };
+  }
   const kb = $("#kbToggle");
   if (kb) {
     const paint = () => { kb.classList.toggle("on", useSystemKeyboard()); kb.title = useSystemKeyboard() ? "Using the device keyboard" : "Using the calculator keys"; };
