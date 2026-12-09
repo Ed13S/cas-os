@@ -1,0 +1,1 @@
+MathLive 0.110.0 (MIT) from https://www.npmjs.com/package/mathlive

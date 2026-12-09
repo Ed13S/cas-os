@@ -3,7 +3,7 @@ const fs = require("fs"), path = require("path");
 const root = path.join(__dirname, ".."), out = path.join(__dirname, "app");
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(path.join(out, "lib"), { recursive: true });
-for (const f of ["index.html", "style.css", "config.js", "manifest.json", "engine.js", "graph.js", "tns-constants.js", "tns.js", "calc-link.js", "calc-ui.js", "app.js"])
+for (const f of ["index.html", "style.css", "config.js", "manifest.json", "engine.js", "graph.js", "tns-constants.js", "tns.js", "calc-link.js", "calc-ui.js", "mathedit.js", "app.js"])
   fs.copyFileSync(path.join(root, f), path.join(out, f));
 fs.cpSync(path.join(root, "vendor"), path.join(out, "vendor"), { recursive: true });
 fs.cpSync(path.join(root, "docs"), path.join(out, "docs"), { recursive: true });
