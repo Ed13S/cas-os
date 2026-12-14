@@ -49,3 +49,13 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .mbox output:not(:empty)::before{content:"= "}
 .mbox .mx{margin:0 !important;padding:2px 7px !important;background:transparent !important;color:#8a5a00 !important;border:0}
 .nbbar{margin-top:6px}
+
+/* equation dialog */
+#mathBox{width:min(560px,94vw)}
+#mathBox math-field{display:block;width:100%;font-size:24px;min-height:52px;border:1px solid #9bb3af;border-radius:6px;padding:6px 8px;--caret-color:#087b70}
+#mathBox math-field::part(virtual-keyboard-toggle),#mathBox math-field::part(menu-toggle){display:none}
+#mbPal h4{margin:10px 0 4px;font-size:12px;color:#536866;text-transform:uppercase;letter-spacing:.06em}
+.mbg{display:flex;flex-wrap:wrap;gap:4px}
+.mbg button{min-width:40px;height:36px;font-size:16px;padding:0 8px}
+.mbhint{margin:12px 0 2px;font-size:12px;color:#536866}
+#mbPlain{margin:0 0 6px;padding:8px;background:#e7f0ef;border-radius:4px;white-space:pre-wrap;font-size:16px}

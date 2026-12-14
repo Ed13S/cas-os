@@ -66,3 +66,22 @@ test("typed latex goes through the calculator", () => {
   assert.match(run("\\int_{0}^{2}x^{2}\\,dx"), /8\/3|2\.66/);
   assert.match(run("\\frac{d}{dx}\\left(x^{3}\\right)"), /3.*x/);
 });
+
+test("maths box text for the calculator's Notes (display form)", () => {
+  const TNS = require("../tns.js");
+  const D = (l) => TNS.symbolize(ME.toPlain(l));
+  assert.equal(D("\\frac{1}{2}"), "1/2");
+  assert.equal(D("\\frac{x+1}{2}"), "(x+1)/2");
+  assert.equal(D("x^{2}+y^{3}"), "x²+y³");
+  assert.equal(D("x^{4}"), "x^4");
+  assert.equal(D("\\sqrt{x+1}"), "√(x+1)");
+  assert.equal(D("\\pi r^{2}"), "πr²");
+  assert.equal(D("a\\le b\\ne c"), "a≤b≠c");
+  assert.equal(D("\\frac{d}{dx}"), "d/dx");
+  assert.equal(D("\\theta+\\alpha"), "θ+α");
+  assert.equal(D("\\log_{10}\\left(100\\right)"), "log₁₀(100)");
+  assert.equal(D("A\\Rightarrow B"), "A⇒B");
+  assert.equal(D("\\frac{-b\\pm\\sqrt{b^{2}-4ac}}{2a}"), "(-b±√(b²-4ac))/(2a)");
+  // the engine form is unchanged
+  assert.equal(ME.latexToText("\\frac{1}{2}"), "((1)/(2))");
+});

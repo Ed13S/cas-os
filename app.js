@@ -519,7 +519,7 @@
       '<nav class="bnav">' + b.items.map((x, i) => '<button data-bi="' + i + '" class="' + (i === sel ? "on" : "") + '">' + (i + 1) + "</button>").join("") + '<button id="bAdd">+ ' + (cards ? "Card" : "Page") + "</button></nav>" +
       "<label>" + (cards ? "Question" : "Page title") + ' <input id="bA" value="' + esc(it.a) + '"></label>' +
       "<label>" + (cards ? "Answer" : "Text") + ' <textarea id="bB" placeholder="' + (cards ? "The answer" : "Type one line per line. Start a line with # to make a heading. Long lines wrap and long pages continue on the next screen automatically.") + '">' + esc(it.b) + "</textarea></label>" +
-      '<div class="tnsbar"><button id="bPrev">Preview</button><button id="bDel">Delete this ' + (cards ? "card" : "page") + '</button><button id="bSend">Send to calculator</button><button id="bSave">Save as .tns</button><button id="bCode">Edit the code instead</button></div>' +
+      '<div class="tnsbar"><button id="bMath">∑ Insert maths</button><button id="bPrev">Preview</button><button id="bDel">Delete this ' + (cards ? "card" : "page") + '</button><button id="bSend">Send to calculator</button><button id="bSave">Save as .tns</button><button id="bCode">Edit the code instead</button></div>' +
       (cards ? "" : '<label>Paste a slab of notes <textarea id="bPaste" placeholder="Paste any notes here, then press Auto-format. It splits them into pages and headings for you."></textarea></label><div class="tnsbar"><button id="bFormat">Auto-format into pages</button></div><div class="tnsbar"><button id="bCopy">Copy as text for a Notes page</button><button id="bTxt">Download .txt</button><label class="file">Import a .lua or .txt notes file<input id="bLua" type="file" accept=".lua,.txt"></label></div>') +
       '<canvas id="bPreview" width="320" height="240" hidden></canvas>' +
       '<div class="tnsbar" id="bPrevBar" hidden><button id="bPp">&#9664; Back</button><button id="bPn">Next &#9654;</button>' + (cards ? '<button id="bPe">Show / hide answer</button>' : "") + "</div>" +
@@ -636,6 +636,18 @@
         b.sel = Math.max(0, b.sel - 1);
         render();
       }
+    };
+    let lastField = "#bB";
+    for (const id of ["#bA", "#bB"]) { const f = $(id); if (f) f.addEventListener("focus", () => (lastField = id)); }
+    $("#bMath").onclick = () => {
+      const f = $(lastField) || $("#bB");
+      const at = f.selectionStart == null ? f.value.length : f.selectionStart, end = f.selectionEnd == null ? at : f.selectionEnd;
+      MathBox.open((text) => {
+        f.value = f.value.slice(0, at) + text + f.value.slice(end);
+        f.setSelectionRange(at + text.length, at + text.length);
+        f.dispatchEvent(new Event("input", { bubbles: true }));
+        f.focus();
+      });
     };
     $("#bPrev").onclick = () => {
       cv.hidden = $("#bPrevBar").hidden = !cv.hidden;
