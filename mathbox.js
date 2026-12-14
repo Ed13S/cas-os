@@ -29,8 +29,8 @@
       '<div id="mbPal">' +
       PALETTE.map((g, gi) => "<h4>" + g[0] + '</h4><div class="mbg">' + g[1].map((b, i) => '<button data-g="' + gi + '" data-i="' + i + '" title="' + (b[2] || b[0]) + '">' + b[0] + "</button>").join("") + "</div>").join("") +
       "</div>" +
-      '<p class="mbhint">On the calculator it will read:</p><pre id="mbPlain"></pre>' +
-      '<small>The Notes font can\'t stack fractions, so they come out as 1/2, powers as x² or x^4, roots as √(x). Press ▶ to leave a fraction or power.</small>' +
+      '<p class="mbhint">If you copy the notes as text for the calculator\'s own Notes page, this line becomes:</p><pre id="mbPlain"></pre>' +
+      '<small>In your Notes app the maths is drawn with stacked fractions, powers and roots. Press ▶ to leave a fraction or power.</small>' +
       '<div class="tnsbar"><button id="mbInsert">Insert</button><button id="mbCancel">Cancel</button></div>';
     document.body.appendChild(dlg);
     field = dlg.querySelector("#mbField");
@@ -45,9 +45,9 @@
     });
     dlg.querySelector("#mbCancel").onclick = () => dlg.close();
     dlg.querySelector("#mbInsert").onclick = () => {
-      const t = plain();
+      const t = plain(), latex = field.value.trim();
       dlg.close();
-      if (t && onInsert) onInsert(t, field.value);
+      if (t && onInsert) onInsert(t, latex);
     };
     field.addEventListener("keydown", (e) => {
       if (e.key === "Enter") { e.preventDefault(); dlg.querySelector("#mbInsert").click(); }
