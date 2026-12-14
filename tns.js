@@ -543,6 +543,186 @@ end
 `;
 
   const LUA_NOTES = `
+-- ---- typeset maths lines ("@m \\\\frac{a}{b}"): fractions, powers, subscripts, roots drawn with real layout ----
+local MSYM = { pi = "π", theta = "θ", alpha = "α", beta = "β", omega = "ω", mu = "μ", sigma = "σ", Delta = "Δ", delta = "Δ",
+  pm = "±", times = "×", div = "÷", cdot = "·", le = "≤", leq = "≤", ge = "≥", geq = "≥", ne = "≠", neq = "≠", infty = "inf",
+  to = "->", rightarrow = "->", Rightarrow = "⇒", Leftrightarrow = "⇔", approx = "~", int = "int", lim = "lim", sum = "sum",
+  arcsin = "asin", arccos = "acos", arctan = "atan", degree = "deg" }
+
+local function mparse(src)
+  local pos = 1
+  local parseSeq
+  local function peekc() return string.sub(src, pos, pos) end
+  local function readCmd()
+    local name = string.match(src, "^%a+", pos)
+    if name then pos = pos + #name else name = string.sub(src, pos, pos); pos = pos + 1 end
+    return name
+  end
+  local parseAtom
+  local function parseGroup()
+    pos = pos + 1
+    local n = parseSeq("}")
+    if peekc() == "}" then pos = pos + 1 end
+    return n
+  end
+  local function parseArg()
+    if peekc() == "{" then return parseGroup() end
+    return parseAtom()
+  end
+  parseAtom = function()
+    local c = peekc()
+    if c == "{" then return parseGroup() end
+    if c == "\\\\" then
+      pos = pos + 1
+      local name = readCmd()
+      if name == "frac" or name == "dfrac" or name == "tfrac" then
+        local n = parseArg(); local d = parseArg()
+        return { t = "frac", n = n, d = d }
+      end
+      if name == "sqrt" then
+        local idx = nil
+        if peekc() == "[" then
+          local e = string.find(src, "]", pos, true) or (#src + 1)
+          idx = string.sub(src, pos + 1, e - 1); pos = e + 1
+        end
+        return { t = "sqrt", c = parseArg(), idx = idx }
+      end
+      if name == "left" or name == "right" then
+        local d = peekc(); pos = pos + 1
+        if d == "." then return { t = "s", v = "" } end
+        if d == "\\\\" then
+          local nm = readCmd()
+          if nm == "{" or nm == "}" or nm == "|" then d = nm else d = "" end
+        end
+        return { t = "s", v = d }
+      end
+      if name == "operatorname" or name == "mathrm" or name == "text" or name == "mathbf" or name == "placeholder" then return parseArg() end
+      if name == "," or name == ";" or name == " " or name == "!" or name == "quad" or name == "displaystyle" then return { t = "s", v = "" } end
+      return { t = "s", v = MSYM[name] or name }
+    end
+    pos = pos + 1
+    return { t = "s", v = c }
+  end
+  parseSeq = function(stop)
+    local items = {}
+    while pos <= #src and peekc() ~= stop do
+      if peekc() == " " then pos = pos + 1
+      else
+        local base = parseAtom()
+        local scripted = false
+        while true do
+          local nc = peekc()
+          if nc == "^" then pos = pos + 1; base = { t = "sup", b = base, e = parseArg() }; scripted = true
+          elseif nc == "_" then pos = pos + 1; base = { t = "sub", b = base, e = parseArg() }; scripted = true
+          else break end
+        end
+        local last = items[#items]
+        if not scripted and base.t == "s" and last and last.t == "s" then last.v = last.v .. base.v
+        else items[#items + 1] = base end
+      end
+    end
+    items.t = "seq"
+    return items
+  end
+  return parseSeq(nil)
+end
+
+local function mfont(gc, sz) gc:setFont(FONT, "r", sz) end
+local function mmeasure(gc, n, sz)
+  if n.t == "s" then
+    mfont(gc, sz)
+    local h = gc:getStringHeight("Ag")
+    if n.v == "" then return 0, h * 0.75, h * 0.25 end
+    return gc:getStringWidth(n.v), h * 0.75, h * 0.25
+  elseif n.t == "seq" then
+    local w, a, d = 0, 0, 0
+    for _, it in ipairs(n) do
+      local iw, ia, id = mmeasure(gc, it, sz)
+      w = w + iw
+      if ia > a then a = ia end
+      if id > d then d = id end
+    end
+    return w, a, d
+  elseif n.t == "frac" then
+    local fs = math.max(7, sz - 1)
+    local nw, na, nd = mmeasure(gc, n.n, fs)
+    local dw, da, dd = mmeasure(gc, n.d, fs)
+    local axis = sz * 0.35
+    local d = -axis + 2 + da + dd
+    if d < 0 then d = 0 end
+    return math.max(nw, dw) + 4, axis + 2 + nd + na, d
+  elseif n.t == "sup" then
+    local bw, ba, bd = mmeasure(gc, n.b, sz)
+    local ew, ea, ed = mmeasure(gc, n.e, math.max(7, math.floor(sz * 0.7)))
+    local shift = ba * 0.55
+    return bw + ew + 1, math.max(ba, shift + ea), math.max(bd, ed - shift)
+  elseif n.t == "sub" then
+    local bw, ba, bd = mmeasure(gc, n.b, sz)
+    local ew, ea, ed = mmeasure(gc, n.e, math.max(7, math.floor(sz * 0.7)))
+    local drop = ba * 0.3
+    return bw + ew + 1, ba, math.max(bd, drop + ed)
+  elseif n.t == "sqrt" then
+    local cw, ca, cd = mmeasure(gc, n.c, sz)
+    local iw = 0
+    if n.idx then mfont(gc, 7); iw = gc:getStringWidth(n.idx) end
+    return cw + 9 + iw, ca + 3, cd
+  end
+  return 0, 0, 0
+end
+
+local function rnd(v) return math.floor(v + 0.5) end
+local function mdraw(gc, n, x, y, sz)
+  if n.t == "s" then
+    if n.v ~= "" then
+      mfont(gc, sz)
+      local h = gc:getStringHeight("Ag")
+      gc:drawString(n.v, rnd(x), rnd(y - h * 0.75), "top")
+    end
+    local w = 0
+    if n.v ~= "" then w = gc:getStringWidth(n.v) end
+    return w
+  elseif n.t == "seq" then
+    local cx = x
+    for _, it in ipairs(n) do cx = cx + mdraw(gc, it, cx, y, sz) end
+    return cx - x
+  elseif n.t == "frac" then
+    local fs = math.max(7, sz - 1)
+    local w, a, d = mmeasure(gc, n, sz)
+    local nw, na, nd = mmeasure(gc, n.n, fs)
+    local dw, da, dd = mmeasure(gc, n.d, fs)
+    local axis = sz * 0.35
+    gc:drawLine(rnd(x), rnd(y - axis), rnd(x + w), rnd(y - axis))
+    mdraw(gc, n.n, x + (w - nw) / 2, y - axis - 2 - nd, fs)
+    mdraw(gc, n.d, x + (w - dw) / 2, y - axis + 2 + da, fs)
+    return w
+  elseif n.t == "sup" then
+    local bw, ba, bd = mmeasure(gc, n.b, sz)
+    mdraw(gc, n.b, x, y, sz)
+    local ew = mdraw(gc, n.e, x + bw + 1, y - ba * 0.55, math.max(7, math.floor(sz * 0.7)))
+    return bw + ew + 1
+  elseif n.t == "sub" then
+    local bw, ba, bd = mmeasure(gc, n.b, sz)
+    mdraw(gc, n.b, x, y, sz)
+    local ew = mdraw(gc, n.e, x + bw + 1, y + ba * 0.3, math.max(7, math.floor(sz * 0.7)))
+    return bw + ew + 1
+  elseif n.t == "sqrt" then
+    local cw, ca, cd = mmeasure(gc, n.c, sz)
+    local ox = x
+    if n.idx then
+      mfont(gc, 7)
+      gc:drawString(n.idx, rnd(x), rnd(y - ca), "top")
+      ox = x + gc:getStringWidth(n.idx)
+    end
+    local top = y - ca - 2
+    gc:drawLine(rnd(ox), rnd(y - (ca + cd) * 0.35), rnd(ox + 2), rnd(y + cd))
+    gc:drawLine(rnd(ox + 2), rnd(y + cd), rnd(ox + 6), rnd(top))
+    gc:drawLine(rnd(ox + 6), rnd(top), rnd(ox + 8 + cw), rnd(top))
+    mdraw(gc, n.c, ox + 8, y, sz)
+    return (ox - x) + cw + 9
+  end
+  return 0
+end
+
 local screens = nil
 
 -- Turn every page into one or more screens that fit the display.
@@ -555,16 +735,34 @@ local function build(gc)
   for p = 1, #PAGES do
     local rows = {}
     for _, src in ipairs(PAGES[p].lines) do
-      if string.sub(src, 1, 2) == "# " then wrap(gc, string.sub(src, 3), maxw, rows, "b")
+      if string.sub(src, 1, 3) == "@m " then
+        local ok, tree = pcall(mparse, string.sub(src, 4))
+        local placed = false
+        if ok then
+          for _, sz in ipairs({ 10, 9, 8, 7 }) do
+            local mw, ma, md = mmeasure(gc, tree, sz)
+            if mw <= maxw or sz == 7 then
+              rows[#rows + 1] = { m = tree, sz = sz, a = ma, d = md, slots = math.max(1, math.ceil((ma + md + 4) / LINE_H)) }
+              placed = true
+              break
+            end
+          end
+        end
+        if not placed then wrap(gc, string.sub(src, 4), maxw, rows, "r") end
+      elseif string.sub(src, 1, 2) == "# " then wrap(gc, string.sub(src, 3), maxw, rows, "b")
       else wrap(gc, src, maxw, rows, "r") end
     end
-    local parts = math.max(1, math.ceil(#rows / rowsPer))
-    local part = 1
-    for first = 1, math.max(1, #rows), rowsPer do
-      local scr = { title = PAGES[p].title, part = part, parts = parts, rows = {} }
-      for i = first, math.min(first + rowsPer - 1, #rows) do scr.rows[#scr.rows + 1] = rows[i] end
-      screens[#screens + 1] = scr
-      part = part + 1
+    -- pack rows into screens by how many text lines each one takes
+    local list, cur, used = {}, {}, 0
+    for _, r in ipairs(rows) do
+      local need = r.slots or 1
+      if used + need > rowsPer and used > 0 then list[#list + 1] = cur; cur = {}; used = 0 end
+      cur[#cur + 1] = r
+      used = used + need
+    end
+    list[#list + 1] = cur
+    for part = 1, #list do
+      screens[#screens + 1] = { title = PAGES[p].title, part = part, parts = #list, rows = list[part] }
     end
   end
   if idx > #screens then idx = 1 end
@@ -581,10 +779,16 @@ function on.paint(gc)
   gc:drawString(fit(gc, title, w - 20, "b", HEAD), 10, 6, "top")
   local y = 30
   for _, r in ipairs(s.rows) do
-    if r.s == "b" then setf(gc, "b", BODY); color(gc, THEME.sub)
-    else setf(gc, "r", BODY); color(gc, THEME.body) end
-    if r.t ~= "" then gc:drawString(r.t, 10, y, "top") end
-    y = y + LINE_H
+    if r.m then
+      color(gc, THEME.body)
+      mdraw(gc, r.m, 10, y + r.a + 2, r.sz)
+      y = y + r.slots * LINE_H
+    else
+      if r.s == "b" then setf(gc, "b", BODY); color(gc, THEME.sub)
+      else setf(gc, "r", BODY); color(gc, THEME.body) end
+      if r.t ~= "" then gc:drawString(r.t, 10, y, "top") end
+      y = y + LINE_H
+    end
   end
   setf(gc, "r", BODY); color(gc, THEME.hint)
   gc:drawString("< > change page    " .. idx .. " of " .. #screens, 10, h - 18, "top")
@@ -757,7 +961,10 @@ function on.escapeKey() idx = 1; show = false; platform.window:invalidate() end
     if (b.title) out.push(String(b.title).toUpperCase(), "");
     for (const it of b.items) {
       out.push("=== " + fix(String(it.a || "")) + " ===", "");
-      for (const line of String(it.b || "").split("\n")) out.push(/^#\s/.test(line) ? "-- " + fix(line.replace(/^#\s+/, "")) + " --" : fix(line));
+      for (const line of String(it.b || "").split("\n")) {
+        if (/^@m /.test(line)) out.push(fix(opt && opt.mathToPlain ? opt.mathToPlain(line.slice(3)) : line.slice(3)));
+        else out.push(/^#\s/.test(line) ? "-- " + fix(line.replace(/^#\s+/, "")) + " --" : fix(line));
+      }
       out.push("");
     }
     return out.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
