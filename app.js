@@ -148,6 +148,7 @@
         '</select></label><textarea id="tnsText" spellcheck="false"></textarea><div class="tnsbar"><button id="tnsSave">Save as .tns</button><button id="tnsSend">Send to calculator</button><button id="tnsAddLua">Add Lua script</button><button id="tnsAddPy">Add Python script</button></div><output id="tnsOut">' +
         esc(p.status || "") +
         "</output><small>Lua scripts and Problem XML can be edited as text. Files made by TI\u2019s own software may be locked parts that are kept as they are.</small></section>";
+    else if (p.kind === "notes") v += notesHtml(p);
     else
       v +=
         '<section class="page"><h3>' +
@@ -214,7 +215,8 @@
         if (f) f.focus();
       }
       $("#addRow").onclick = addRow;
-    } else if (["notes", "geometry", "statistics", "spreadsheet"].includes(p.kind))
+    } else if (p.kind === "notes") wireNotes(p);
+    else if (["geometry", "statistics", "spreadsheet"].includes(p.kind))
       $("#notes").oninput = (e) => {
         p.text = e.target.value;
         persist();
@@ -226,6 +228,106 @@
     } else if (p.kind === "tns") (p.builder ? wireBuilder(p) : wireTns(p));
     else if (p.kind === "python") $("#runPython").onclick = runPython;
   }
+
+  // ---- Notes page: text with maths boxes in between, like a word processor -------------------------------
+  let focusBlock = -1, nbSel = 0;
+  function noteBlocks(p) {
+    if (!Array.isArray(p.blocks) || !p.blocks.length) p.blocks = [{ t: "text", s: p.text || "" }];
+    return p.blocks;
+  }
+  function syncNoteText(p) { // p.text stays as plain text for .tns export and older code
+    p.text = noteBlocks(p).map((b) => (b.t === "math" ? (b.input || "") + (b.output ? "  =  " + b.output : "") : b.s)).join("\n");
+  }
+  function notesHtml(p) {
+    const blocks = noteBlocks(p), ts = typesetOn();
+    return (
+      '<section class="page"><h3>' + esc(p.title) + ' <small>Notes &middot; <b>＋ Math box</b> puts typeset maths between the lines (Enter works it out)</small></h3><div id="nb">' +
+      blocks.map((b, i) =>
+        b.t === "math"
+          ? '<div class="mbox" data-b="' + i + '">' +
+            (ts ? '<math-field data-m="' + i + '" placeholder="maths"></math-field>' : '<input data-m="' + i + '" value="' + esc(b.input || "") + '" placeholder="maths" autocomplete="off" autocapitalize="off" spellcheck="false">') +
+            '<output>' + esc(b.output || "") + '</output><button class="mx" data-del="' + i + '" title="Delete this box">✕</button></div>'
+          : '<textarea class="tbox" data-b="' + i + '" rows="1" placeholder="' + (i === 0 ? "Write here" : "") + '">' + esc(b.s) + "</textarea>"
+      ).join("") +
+      '</div><div class="nbbar"><button id="nbText">＋ Text</button><button id="nbMath">＋ Math box</button></div></section>'
+    );
+  }
+  function wireNotes(p) {
+    const blocks = noteBlocks(p);
+    const grow = (t) => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; };
+    const save = () => { syncNoteText(p); persist(); };
+    document.querySelectorAll("#nb textarea").forEach((t) => {
+      grow(t);
+      t.onfocus = () => (nbSel = +t.dataset.b);
+      t.oninput = () => { blocks[+t.dataset.b].s = t.value; grow(t); save(); };
+      t.onkeydown = (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "m") { e.preventDefault(); addBlock("math"); }
+      };
+    });
+    const evalBlock = (i, field) => {
+      const b = blocks[i], text = (b.input || "").trim();
+      if (!text) return;
+      const res = CASEngine.calculate(text, { math, Algebrite });
+      b.output = res.kind === "question" ? "That reads like a question; use the AI Tutor page." : res.output;
+      const out = document.querySelector('#nb [data-b="' + i + '"] output');
+      if (out) out.textContent = b.output;
+      save();
+    };
+    document.querySelectorAll("#nb [data-m]").forEach((x) => {
+      const i = +x.dataset.m, b = blocks[i];
+      x.addEventListener("focus", () => (nbSel = i));
+      if (isMF(x)) {
+        x.mathVirtualKeyboardPolicy = "manual";
+        x.smartMode = false;
+        x.inlineShortcuts = MathEdit.SHORTCUTS;
+        x.inputMode = useSystemKeyboard() ? "text" : "none";
+        x.value = b.latex || MathEdit.textToLatex(b.input || "", CASEngine.normalize);
+        x.addEventListener("input", () => { b.latex = x.value; b.input = MathEdit.latexToText(x.value); save(); });
+      } else {
+        x.addEventListener("input", () => { b.input = x.value; delete b.latex; save(); });
+      }
+      x.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); evalBlock(i); }
+      }, true);
+    });
+    document.querySelectorAll("#nb [data-del]").forEach((x) => {
+      x.onclick = () => {
+        blocks.splice(+x.dataset.del, 1);
+        if (!blocks.length) blocks.push({ t: "text", s: "" });
+        focusBlock = Math.min(+x.dataset.del, blocks.length - 1);
+        save();
+        render();
+      };
+    });
+    function addBlock(kind) {
+      const at = Math.min(nbSel, blocks.length - 1);
+      let insertAt = at + 1;
+      const a = document.activeElement;
+      if (a && a.matches && a.matches("#nb textarea") && kind === "math") {
+        // split the text at the caret: before, [math box], after
+        const i = +a.dataset.b, c = a.selectionStart == null ? a.value.length : a.selectionStart;
+        const before = a.value.slice(0, c), after = a.value.slice(c);
+        blocks[i].s = before;
+        blocks.splice(i + 1, 0, { t: "math", latex: "", input: "", output: "" }, { t: "text", s: after });
+        focusBlock = i + 1;
+      } else {
+        blocks.splice(insertAt, 0, kind === "math" ? { t: "math", latex: "", input: "", output: "" } : { t: "text", s: "" });
+        if (kind === "math" && (!blocks[insertAt + 1] || blocks[insertAt + 1].t === "math")) blocks.splice(insertAt + 1, 0, { t: "text", s: "" });
+        focusBlock = insertAt;
+      }
+      save();
+      render();
+    }
+    $("#nbText").onclick = () => addBlock("text");
+    $("#nbMath").onclick = () => addBlock("math");
+    if (focusBlock >= 0) {
+      const f = document.querySelector('#nb [data-b="' + focusBlock + '"]');
+      const el = f && (f.matches("textarea") ? f : f.querySelector("[data-m]"));
+      focusBlock = -1;
+      if (el) setTimeout(() => el.focus(), 50);
+    }
+  }
+
   function evaluate(i) {
     const rows = page().rows,
       r = rows[i],
@@ -271,6 +373,8 @@
     render();
   }
   function activeInput() {
+    const a = document.activeElement;
+    if (a && a.matches && a.matches("[data-m]")) return a;
     return document.querySelector(".sel [data-row]") || document.querySelector("[data-row]");
   }
   // The calculator's keys, as LaTeX for the typeset editor.
@@ -883,7 +987,8 @@
         else if (a === "del") insert("del");
         else if (a === "enter") {
           let x = activeInput();
-          if (x) evaluate(+x.dataset.row);
+          if (x && x.dataset.m != null) x.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+          else if (x) evaluate(+x.dataset.row);
         }
       }),
   );
