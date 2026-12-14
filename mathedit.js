@@ -12,10 +12,13 @@
   const SAME = "sin cos tan sec csc cot sinh cosh tanh ln log lg exp min max det gcd lim sup inf deg arg".split(" ");
   const SYMBOL = {
     cdot: "*", times: "*", div: "/", pi: "pi", infty: "inf", le: "<=", leq: "<=", ge: ">=", geq: ">=", ne: "!=", neq: "!=",
-    to: "->", rightarrow: "->", exponentialE: "e", imaginaryI: "i", differentialD: "d", pm: "+-", ast: "*", lbrace: "{", rbrace: "}",
+    to: "->", Rightarrow: "=>", Leftrightarrow: "<=>", approx: "~", degree: "deg", rightarrow: "->", exponentialE: "e", imaginaryI: "i", differentialD: "d", pm: "+-", ast: "*", lbrace: "{", rbrace: "}",
     theta: "theta", alpha: "alpha", beta: "beta", gamma: "gamma", delta: "delta", lambda: "lambda", mu: "mu", sigma: "sigma", omega: "omega",
     phi: "phi", rho: "rho", tau: "tau", epsilon: "epsilon", Delta: "Delta", Sigma: "Sigma", Omega: "Omega",
   };
+  // how symbols read on the calculator's Notes page (only characters its font is known to draw)
+  const DISPLAY = { cdot: "*", times: "*", div: "/", theta: "θ", alpha: "α", beta: "β", omega: "ω", mu: "μ", sigma: "σ", Delta: "Δ", delta: "Δ", pi: "π",
+    pm: "±", Rightarrow: "=>", Leftrightarrow: "<=>", approx: "~", infty: "inf", deg: "deg" };
   const PASS = new Set(["mathrm", "operatorname", "text", "mathbf", "mathit", "textit", "textbf", "mathsf", "mathtt", "boldsymbol", "placeholder", "displaystyle", "textstyle", "mathbb"]);
 
   function tokenize(s) {
@@ -40,7 +43,7 @@
     return str.length;
   }
 
-  function latexToText(latex) {
+  function latexToText(latex, display) {
     const toks = tokenize(String(latex || ""));
     let p = 0;
     const peek = () => toks[p];
@@ -100,13 +103,16 @@
       if (c === "frac" || c === "dfrac" || c === "tfrac") {
         const a = arg(), b = arg();
         const d = /^d\s*([A-Za-z])$/.exec(b);
+        if (display && a === "d" && d) return "d/d" + d[1];
         if (a === "d" && d) return "\u0001D" + d[1] + "\u0001";
+        if (display) { const w = (x) => (x === "" ? "?" : /^([0-9.]+|[A-Za-z])$/.test(x) || (x[0] === "(" && balancedEnd(x, 0) === x.length) ? x : "(" + x + ")"); return w(a) + "/" + w(b); }
         return "((" + a + ")/(" + b + "))";
       }
       if (c === "sqrt") {
         let n = null;
         if (isCh(peek(), "[")) { p++; n = ""; while (p < toks.length && !isCh(peek(), "]")) n += atom(); p++; }
         const a = arg();
+        if (display) return n ? n + "-root(" + a + ")" : simple(a) ? "sqrt(" + a + ")" : "sqrt(" + a + ")";
         return n ? "((" + a + ")^(1/(" + n + ")))" : "sqrt(" + a + ")";
       }
       if (c === "left" || c === "right") {
@@ -141,6 +147,7 @@
         return name;
       }
       if (SAME.includes(c)) return c;
+      if (display && c in DISPLAY) return DISPLAY[c];
       if (c in SYMBOL) return SYMBOL[c];
       if (/^[,;:! ]$/.test(c) || c === "quad" || c === "qquad") return "";
       if (c === "%") return "%";
@@ -255,5 +262,6 @@
   const SHORTCUTS = { pi: "\\pi", theta: "\\theta", alpha: "\\alpha", beta: "\\beta", sin: "\\sin", cos: "\\cos", tan: "\\tan", ln: "\\ln", log: "\\log", exp: "\\exp" };
   for (const w of WORDS) if (!(w in SHORTCUTS)) SHORTCUTS[w] = "\\operatorname{" + w + "}";
 
-  return { latexToText, textToLatex, SHORTCUTS };
+  const toPlain = (latex) => latexToText(latex, true);
+  return { latexToText, textToLatex, toPlain, SHORTCUTS };
 });
