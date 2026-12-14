@@ -37,3 +37,15 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .row math-field:focus-within{border-bottom-color:#16877b}
 .row math-field::part(virtual-keyboard-toggle),.row math-field::part(menu-toggle){display:none}
 #tsToggle.on{background:#cf6620}
+/* notes with maths boxes */
+#nb{display:flex;flex-direction:column;gap:4px}
+#nb .tbox{width:100%;min-height:30px;border:0;border-bottom:1px dashed transparent;background:transparent;padding:4px;resize:none;overflow:hidden;font-size:15px;line-height:1.4}
+#nb .tbox:focus{outline:0;border-bottom-color:#9bb3af}
+.mbox{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:3px 6px;border-left:3px solid #16877b;background:#eaf5f2;border-radius:3px}
+.mbox math-field{flex:1 1 180px;min-width:120px;font-size:19px;background:transparent;border:0;outline:0;--caret-color:#087b70}
+.mbox math-field::part(virtual-keyboard-toggle),.mbox math-field::part(menu-toggle){display:none}
+.mbox input{flex:1 1 180px;font-family:ui-monospace,monospace;border:0;border-bottom:1px solid #9bb3af;background:transparent;padding:5px}
+.mbox output{color:#00665c;font-family:ui-monospace,monospace;white-space:pre-wrap}
+.mbox output:not(:empty)::before{content:"= "}
+.mbox .mx{margin:0 !important;padding:2px 7px !important;background:transparent !important;color:#8a5a00 !important;border:0}
+.nbbar{margin-top:6px}

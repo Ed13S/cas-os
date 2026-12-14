@@ -72,3 +72,5 @@ This project is licensed under GPL-3.0-or-later (see LICENSE), because it includ
 ## Typeset maths entry
 
 Calculator rows are real maths editors (MathLive), like the older nspire-web: type `x^2` and the 2 becomes a power, press the ÷ key (or `/`) for a fraction, the √ key for a root. Words such as `solve(`, `factor(`, `integral(` work as typed. Press **▶** (or the right arrow) to leave a power, root or fraction. The **ƒ(x)** button in the top bar switches back to plain text entry. Each row's maths is converted to the plain text the CAS engine reads (`mathedit.js`).
+
+**Notes with maths boxes:** on a Notes page, **＋ Math box** (or Ctrl+M inside the text) drops a typeset maths box into the text, split at the caret like in a word processor. Press Enter in a box to work it out; the answer shows beside it. **＋ Text** adds a text block, ✕ deletes a box. Old notes open as a single text block.
