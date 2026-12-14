@@ -31,3 +31,9 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
   .pad{width:136px;height:136px}
   .screen{min-height:460px}
 }
+
+/* typeset editor */
+.row math-field{display:block;width:100%;font-size:19px;min-height:34px;border:0;border-bottom:1px solid #9bb3af;background:transparent;padding:3px 5px;outline:0;color:#132325;--caret-color:#087b70;--selection-background-color:#bfe5df;--contains-highlight-background-color:transparent}
+.row math-field:focus-within{border-bottom-color:#16877b}
+.row math-field::part(virtual-keyboard-toggle),.row math-field::part(menu-toggle){display:none}
+#tsToggle.on{background:#cf6620}
