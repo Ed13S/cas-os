@@ -746,6 +746,9 @@ function on.escapeKey() idx = 1; show = false; platform.window:invalidate() end
     [/log_(\d)(\d?)/g, (m, a, b) => "log" + SUBS[a] + (b ? SUBS[b] : "")],
   ];
 
+  /** ASCII maths -> the symbols the calculator's Notes font is known to draw (x^2 -> x², <= -> ≤, pi -> π, log_10 -> log₁₀). */
+  const symbolize = (t) => SYMBOLS.reduce((x, [re, to]) => x.replace(re, to), String(t));
+
   /** Notes as plain text to paste into a Notes page. Page titles become "=== TITLE ===", headings "-- Heading --". */
   function plainNotes(b, opt) {
     const sym = !opt || opt.symbols !== false;
@@ -930,5 +933,5 @@ function on.escapeKey() idx = 1; show = false; platform.window:invalidate() end
     return null;
   }
 
-  return { checkLua, chunkNotes, parseAiPages, localFormat, plainNotes, luaToItems, luaViewer, THEMES, read, write, setCodec, newLuaDocument, newPythonDocument, pythonProblemFile, luaFromDocument, replaceLua, luaFromCasDoc, encodeXml, decodeXml, decodeXmlLossless, crc32 };
+  return { symbolize, checkLua, chunkNotes, parseAiPages, localFormat, plainNotes, luaToItems, luaViewer, THEMES, read, write, setCodec, newLuaDocument, newPythonDocument, pythonProblemFile, luaFromDocument, replaceLua, luaFromCasDoc, encodeXml, decodeXml, decodeXmlLossless, crc32 };
 });
