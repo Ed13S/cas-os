@@ -559,9 +559,23 @@
     }
     for (const pg of items) {
       const rows = [];
-      for (const l of (pg.b || "").replace(/\r/g, "").split("\n")) l.startsWith("# ") ? wrapJs(l.slice(2), "b", rows) : wrapJs(l, "r", rows);
-      const parts = Math.max(1, Math.ceil(rows.length / rowsPer));
-      for (let k = 0; k < parts; k++) out.push({ title: pg.a.trim() + (parts > 1 ? " (" + (k + 1) + "/" + parts + ")" : ""), rows: rows.slice(k * rowsPer, (k + 1) * rowsPer) });
+      for (const l of (pg.b || "").replace(/\r/g, "").split("\n")) {
+        if (l.startsWith("@m ") && window.MathEdit) {
+          ctx.font = "9px sans-serif";
+          const m = MathEdit.mathLine(ctx, l.slice(3), maxw);
+          rows.push({ m, slots: Math.max(1, Math.ceil((m.a + m.d + 4) / 14)), t: "", s: "r" });
+        } else l.startsWith("# ") ? wrapJs(l.slice(2), "b", rows) : wrapJs(l, "r", rows);
+      }
+      const list = [];
+      let cur = [], used = 0;
+      for (const r of rows) {
+        const need = r.slots || 1;
+        if (used + need > rowsPer && used > 0) { list.push(cur); cur = []; used = 0; }
+        cur.push(r);
+        used += need;
+      }
+      list.push(cur);
+      list.forEach((rs, k) => out.push({ title: pg.a.trim() + (list.length > 1 ? " (" + (k + 1) + "/" + list.length + ")" : ""), rows: rs }));
     }
     return out;
   }
@@ -587,10 +601,19 @@
       ctx.font = "bold 12px sans-serif";
       ctx.fillText(b.mode === "cards" ? b.title + "  " + (pv.i + 1) + "/" + sc.length : s.title, 10, 6);
       const rows = b.mode === "cards" && pv.ans ? s.rows.concat([{ t: "", s: "r" }], s.ans) : s.rows;
-      rows.slice(0, 12).forEach((r, k) => {
-        ctx.font = (r.s === "b" ? "bold " : "") + "9px sans-serif";
+      let yy = 30;
+      rows.forEach((r) => {
         ctx.fillStyle = col(r.s === "b" ? th.sub : th.body);
-        ctx.fillText(r.t, 10, 30 + k * 14);
+        ctx.strokeStyle = col(th.body);
+        if (r.m) {
+          r.m.draw(10, yy + r.m.a + 2);
+          yy += r.slots * 14;
+          return;
+        }
+        ctx.font = (r.s === "b" ? "bold " : "") + "9px sans-serif";
+        ctx.textBaseline = "top";
+        ctx.fillText(r.t, 10, yy);
+        yy += 14;
       });
       ctx.font = "9px sans-serif";
       ctx.fillStyle = col(th.hint);
@@ -642,9 +665,13 @@
     $("#bMath").onclick = () => {
       const f = $(lastField) || $("#bB");
       const at = f.selectionStart == null ? f.value.length : f.selectionStart, end = f.selectionEnd == null ? at : f.selectionEnd;
-      MathBox.open((text) => {
-        f.value = f.value.slice(0, at) + text + f.value.slice(end);
-        f.setSelectionRange(at + text.length, at + text.length);
+      MathBox.open((text, latex) => {
+        // notes pages draw real maths ("@m" line); the question/title field and the fallback stay plain text
+        const asMath = f.id === "bB" && latex;
+        const before = f.value.slice(0, at), after = f.value.slice(end);
+        const ins = asMath ? (before && !before.endsWith("\n") ? "\n" : "") + "@m " + latex + (after && !after.startsWith("\n") ? "\n" : "") : text;
+        f.value = before + ins + after;
+        f.setSelectionRange(before.length + ins.length, before.length + ins.length);
         f.dispatchEvent(new Event("input", { bubbles: true }));
         f.focus();
       });
@@ -698,14 +725,14 @@
     if ($("#bCopy")) {
       $("#bCopy").onclick = async () => {
         try {
-          await navigator.clipboard.writeText(TNS.plainNotes(b));
+          await navigator.clipboard.writeText(TNS.plainNotes(b, { mathToPlain: MathEdit.toPlain }));
           out.textContent = "Copied. In the TI-Nspire software open a Notes page and press Ctrl+V.";
         } catch (e) {
           out.textContent = "Could not copy automatically. Use Download .txt instead.";
         }
       };
       $("#bTxt").onclick = () => {
-        download((b.title || "notes").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "_") + ".txt", new TextEncoder().encode(TNS.plainNotes(b)), "text/plain");
+        download((b.title || "notes").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "_") + ".txt", new TextEncoder().encode(TNS.plainNotes(b, { mathToPlain: MathEdit.toPlain })), "text/plain");
         out.textContent = "Saved. Open the .txt, select all, copy, and paste into a Notes page.";
       };
       $("#bLua").onchange = async (e) => {

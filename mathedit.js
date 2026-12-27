@@ -262,6 +262,114 @@
   const SHORTCUTS = { pi: "\\pi", theta: "\\theta", alpha: "\\alpha", beta: "\\beta", sin: "\\sin", cos: "\\cos", tan: "\\tan", ln: "\\ln", log: "\\log", exp: "\\exp" };
   for (const w of WORDS) if (!(w in SHORTCUTS)) SHORTCUTS[w] = "\\operatorname{" + w + "}";
 
+
+  // ---------------------------------------------------------------------------
+  // Drawn maths for the builder's preview: the same layout as the calculator's Lua viewer (see tns.js).
+  const MSYM = { pi: "π", theta: "θ", alpha: "α", beta: "β", omega: "ω", mu: "μ", sigma: "σ", Delta: "Δ", delta: "Δ", pm: "±", times: "×", div: "÷",
+    cdot: "·", le: "≤", leq: "≤", ge: "≥", geq: "≥", ne: "≠", neq: "≠", infty: "inf", to: "->", rightarrow: "->", Rightarrow: "⇒", Leftrightarrow: "⇔",
+    approx: "~", int: "int", lim: "lim", sum: "sum", arcsin: "asin", arccos: "acos", arctan: "atan", degree: "deg" };
+  function mparse(src) {
+    let pos = 0;
+    const peekc = () => src[pos] || "";
+    const readCmd = () => { const m = /^[A-Za-z]+/.exec(src.slice(pos)); if (m) { pos += m[0].length; return m[0]; } return src[pos++] || ""; };
+    function group() { pos++; const n = seq("}"); if (peekc() === "}") pos++; return n; }
+    function arg() { return peekc() === "{" ? group() : atom(); }
+    function atom() {
+      const c = peekc();
+      if (c === "{") return group();
+      if (c === "\\") {
+        pos++;
+        const name = readCmd();
+        if (name === "frac" || name === "dfrac" || name === "tfrac") { const n = arg(), d = arg(); return { t: "frac", n, d }; }
+        if (name === "sqrt") {
+          let idx = null;
+          if (peekc() === "[") { const e = src.indexOf("]", pos); const end = e < 0 ? src.length : e; idx = src.slice(pos + 1, end); pos = end + 1; }
+          return { t: "sqrt", c: arg(), idx };
+        }
+        if (name === "left" || name === "right") {
+          let d = peekc(); pos++;
+          if (d === ".") return { t: "s", v: "" };
+          if (d === "\\") { const nm = readCmd(); d = nm === "{" || nm === "}" || nm === "|" ? nm : ""; }
+          return { t: "s", v: d };
+        }
+        if (["operatorname", "mathrm", "text", "mathbf", "placeholder"].includes(name)) return arg();
+        if ([",", ";", " ", "!", "quad", "displaystyle"].includes(name)) return { t: "s", v: "" };
+        return { t: "s", v: MSYM[name] || name };
+      }
+      pos++;
+      return { t: "s", v: c };
+    }
+    function seq(stop) {
+      const items = [];
+      while (pos < src.length && peekc() !== stop) {
+        if (peekc() === " ") { pos++; continue; }
+        let base = atom(), scripted = false;
+        for (;;) {
+          const nc = peekc();
+          if (nc === "^") { pos++; base = { t: "sup", b: base, e: arg() }; scripted = true; }
+          else if (nc === "_") { pos++; base = { t: "sub", b: base, e: arg() }; scripted = true; }
+          else break;
+        }
+        const last = items[items.length - 1];
+        if (!scripted && base.t === "s" && last && last.t === "s") last.v += base.v; else items.push(base);
+      }
+      return { t: "seq", items };
+    }
+    return seq(null);
+  }
+  function mmeasure(ctx, n, sz) {
+    const font = (z) => (ctx.font = z + "px sans-serif");
+    if (n.t === "s") { font(sz); const h = sz * 1.3; return [n.v === "" ? 0 : ctx.measureText(n.v).width, h * 0.75, h * 0.25]; }
+    if (n.t === "seq") { let w = 0, a = 0, d = 0; for (const it of n.items) { const [iw, ia, id] = mmeasure(ctx, it, sz); w += iw; a = Math.max(a, ia); d = Math.max(d, id); } return [w, a, d]; }
+    if (n.t === "frac") {
+      const fs = Math.max(7, sz - 1), [nw, na, nd] = mmeasure(ctx, n.n, fs), [dw, da, dd] = mmeasure(ctx, n.d, fs), axis = sz * 0.35;
+      return [Math.max(nw, dw) + 4, axis + 2 + nd + na, Math.max(0, -axis + 2 + da + dd)];
+    }
+    if (n.t === "sup" || n.t === "sub") {
+      const [bw, ba, bd] = mmeasure(ctx, n.b, sz), [ew, ea, ed] = mmeasure(ctx, n.e, Math.max(7, Math.floor(sz * 0.7)));
+      if (n.t === "sup") { const sh = ba * 0.55; return [bw + ew + 1, Math.max(ba, sh + ea), Math.max(bd, ed - sh)]; }
+      return [bw + ew + 1, ba, Math.max(bd, ba * 0.3 + ed)];
+    }
+    if (n.t === "sqrt") { const [cw, ca, cd] = mmeasure(ctx, n.c, sz); let iw = 0; if (n.idx) { font(7); iw = ctx.measureText(n.idx).width; } return [cw + 9 + iw, ca + 3, cd]; }
+    return [0, 0, 0];
+  }
+  function mdraw(ctx, n, x, y, sz) {
+    const font = (z) => (ctx.font = z + "px sans-serif"), line = (a, b, c, d) => { ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); };
+    if (n.t === "s") { if (n.v === "") return 0; font(sz); ctx.textBaseline = "top"; ctx.fillText(n.v, x, y - sz * 1.3 * 0.75); return ctx.measureText(n.v).width; }
+    if (n.t === "seq") { let cx = x; for (const it of n.items) cx += mdraw(ctx, it, cx, y, sz); return cx - x; }
+    if (n.t === "frac") {
+      const fs = Math.max(7, sz - 1), [w] = mmeasure(ctx, n, sz), [nw, na, nd] = mmeasure(ctx, n.n, fs), [dw, da] = mmeasure(ctx, n.d, fs), axis = sz * 0.35;
+      line(x, y - axis, x + w, y - axis);
+      mdraw(ctx, n.n, x + (w - nw) / 2, y - axis - 2 - nd, fs);
+      mdraw(ctx, n.d, x + (w - dw) / 2, y - axis + 2 + da, fs);
+      return w;
+    }
+    if (n.t === "sup" || n.t === "sub") {
+      const [bw, ba] = mmeasure(ctx, n.b, sz);
+      mdraw(ctx, n.b, x, y, sz);
+      const ew = mdraw(ctx, n.e, x + bw + 1, n.t === "sup" ? y - ba * 0.55 : y + ba * 0.3, Math.max(7, Math.floor(sz * 0.7)));
+      return bw + ew + 1;
+    }
+    if (n.t === "sqrt") {
+      const [cw, ca, cd] = mmeasure(ctx, n.c, sz);
+      let ox = x;
+      if (n.idx) { font(7); ctx.textBaseline = "top"; ctx.fillText(n.idx, x, y - ca); ox = x + ctx.measureText(n.idx).width; }
+      const top = y - ca - 2;
+      line(ox, y - (ca + cd) * 0.35, ox + 2, y + cd); line(ox + 2, y + cd, ox + 6, top); line(ox + 6, top, ox + 8 + cw, top);
+      mdraw(ctx, n.c, ox + 8, y, sz);
+      return ox - x + cw + 9;
+    }
+    return 0;
+  }
+  /** Lays out one "@m latex" line for a canvas: { w, a, d, sz, draw(x, baselineY) }. Shrinks to fit maxw like the calculator does. */
+  function mathLine(ctx, latex, maxw) {
+    const tree = mparse(latex);
+    for (const sz of [10, 9, 8, 7]) {
+      const [w, a, d] = mmeasure(ctx, tree, sz);
+      if (w <= maxw || sz === 7) return { w, a, d, sz, draw: (x, y) => mdraw(ctx, tree, x, y, sz) };
+    }
+  }
+
   const toPlain = (latex) => latexToText(latex, true);
-  return { latexToText, textToLatex, toPlain, SHORTCUTS };
+  return { latexToText, textToLatex, toPlain, mathLine, SHORTCUTS };
 });
