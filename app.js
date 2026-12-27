@@ -67,6 +67,12 @@
   // On a touchscreen the calculator's own keys are used and the iPad keyboard stays hidden
   // (it covers the screen and capitalises "Solve"). The ⌨ button in the bar switches it on.
   // Typeset editor: real fractions, roots and powers as you type (MathLive). Falls back to plain text if it did not load.
+  function symOn() {
+    try { return localStorage.getItem("cas-os-replace-symbols") !== "0"; } catch (e) { return true; }
+  }
+  function setSymOn(v) {
+    try { localStorage.setItem("cas-os-replace-symbols", v ? "1" : "0"); } catch (e) { /* storage blocked */ }
+  }
   function typesetOn() {
     if (!(window.customElements && customElements.get("math-field")) || !window.MathEdit) return false;
     try { return localStorage.getItem("cas-os-typeset") !== "0"; } catch (e) { return true; }
@@ -148,6 +154,7 @@
         '</select></label><textarea id="tnsText" spellcheck="false"></textarea><div class="tnsbar"><button id="tnsSave">Save as .tns</button><button id="tnsSend">Send to calculator</button><button id="tnsAddLua">Add Lua script</button><button id="tnsAddPy">Add Python script</button></div><output id="tnsOut">' +
         esc(p.status || "") +
         "</output><small>Lua scripts and Problem XML can be edited as text. Files made by TI\u2019s own software may be locked parts that are kept as they are.</small></section>";
+    else if (p.kind === "notes") v += notesHtml(p);
     else
       v +=
         '<section class="page"><h3>' +
@@ -214,7 +221,8 @@
         if (f) f.focus();
       }
       $("#addRow").onclick = addRow;
-    } else if (["notes", "geometry", "statistics", "spreadsheet"].includes(p.kind))
+    } else if (p.kind === "notes") wireNotes(p);
+    else if (["geometry", "statistics", "spreadsheet"].includes(p.kind))
       $("#notes").oninput = (e) => {
         p.text = e.target.value;
         persist();
@@ -226,6 +234,106 @@
     } else if (p.kind === "tns") (p.builder ? wireBuilder(p) : wireTns(p));
     else if (p.kind === "python") $("#runPython").onclick = runPython;
   }
+
+  // ---- Notes page: text with maths boxes in between, like a word processor -------------------------------
+  let focusBlock = -1, nbSel = 0;
+  function noteBlocks(p) {
+    if (!Array.isArray(p.blocks) || !p.blocks.length) p.blocks = [{ t: "text", s: p.text || "" }];
+    return p.blocks;
+  }
+  function syncNoteText(p) { // p.text stays as plain text for .tns export and older code
+    p.text = noteBlocks(p).map((b) => (b.t === "math" ? (b.input || "") + (b.output ? "  =  " + b.output : "") : b.s)).join("\n");
+  }
+  function notesHtml(p) {
+    const blocks = noteBlocks(p), ts = typesetOn();
+    return (
+      '<section class="page"><h3>' + esc(p.title) + ' <small>Notes &middot; <b>＋ Math box</b> puts typeset maths between the lines (Enter works it out)</small></h3><div id="nb">' +
+      blocks.map((b, i) =>
+        b.t === "math"
+          ? '<div class="mbox" data-b="' + i + '">' +
+            (ts ? '<math-field data-m="' + i + '" placeholder="maths"></math-field>' : '<input data-m="' + i + '" value="' + esc(b.input || "") + '" placeholder="maths" autocomplete="off" autocapitalize="off" spellcheck="false">') +
+            '<output>' + esc(b.output || "") + '</output><button class="mx" data-del="' + i + '" title="Delete this box">✕</button></div>'
+          : '<textarea class="tbox" data-b="' + i + '" rows="1" placeholder="' + (i === 0 ? "Write here" : "") + '">' + esc(b.s) + "</textarea>"
+      ).join("") +
+      '</div><div class="nbbar"><button id="nbText">＋ Text</button><button id="nbMath">＋ Math box</button></div></section>'
+    );
+  }
+  function wireNotes(p) {
+    const blocks = noteBlocks(p);
+    const grow = (t) => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; };
+    const save = () => { syncNoteText(p); persist(); };
+    document.querySelectorAll("#nb textarea").forEach((t) => {
+      grow(t);
+      t.onfocus = () => (nbSel = +t.dataset.b);
+      t.oninput = () => { blocks[+t.dataset.b].s = t.value; grow(t); save(); };
+      t.onkeydown = (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "m") { e.preventDefault(); addBlock("math"); }
+      };
+    });
+    const evalBlock = (i, field) => {
+      const b = blocks[i], text = (b.input || "").trim();
+      if (!text) return;
+      const res = CASEngine.calculate(text, { math, Algebrite });
+      b.output = res.kind === "question" ? "That reads like a question; use the AI Tutor page." : res.output;
+      const out = document.querySelector('#nb [data-b="' + i + '"] output');
+      if (out) out.textContent = b.output;
+      save();
+    };
+    document.querySelectorAll("#nb [data-m]").forEach((x) => {
+      const i = +x.dataset.m, b = blocks[i];
+      x.addEventListener("focus", () => (nbSel = i));
+      if (isMF(x)) {
+        x.mathVirtualKeyboardPolicy = "manual";
+        x.smartMode = false;
+        x.inlineShortcuts = MathEdit.SHORTCUTS;
+        x.inputMode = useSystemKeyboard() ? "text" : "none";
+        x.value = b.latex || MathEdit.textToLatex(b.input || "", CASEngine.normalize);
+        x.addEventListener("input", () => { b.latex = x.value; b.input = MathEdit.latexToText(x.value); save(); });
+      } else {
+        x.addEventListener("input", () => { b.input = x.value; delete b.latex; save(); });
+      }
+      x.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); evalBlock(i); }
+      }, true);
+    });
+    document.querySelectorAll("#nb [data-del]").forEach((x) => {
+      x.onclick = () => {
+        blocks.splice(+x.dataset.del, 1);
+        if (!blocks.length) blocks.push({ t: "text", s: "" });
+        focusBlock = Math.min(+x.dataset.del, blocks.length - 1);
+        save();
+        render();
+      };
+    });
+    function addBlock(kind) {
+      const at = Math.min(nbSel, blocks.length - 1);
+      let insertAt = at + 1;
+      const a = document.activeElement;
+      if (a && a.matches && a.matches("#nb textarea") && kind === "math") {
+        // split the text at the caret: before, [math box], after
+        const i = +a.dataset.b, c = a.selectionStart == null ? a.value.length : a.selectionStart;
+        const before = a.value.slice(0, c), after = a.value.slice(c);
+        blocks[i].s = before;
+        blocks.splice(i + 1, 0, { t: "math", latex: "", input: "", output: "" }, { t: "text", s: after });
+        focusBlock = i + 1;
+      } else {
+        blocks.splice(insertAt, 0, kind === "math" ? { t: "math", latex: "", input: "", output: "" } : { t: "text", s: "" });
+        if (kind === "math" && (!blocks[insertAt + 1] || blocks[insertAt + 1].t === "math")) blocks.splice(insertAt + 1, 0, { t: "text", s: "" });
+        focusBlock = insertAt;
+      }
+      save();
+      render();
+    }
+    $("#nbText").onclick = () => addBlock("text");
+    $("#nbMath").onclick = () => addBlock("math");
+    if (focusBlock >= 0) {
+      const f = document.querySelector('#nb [data-b="' + focusBlock + '"]');
+      const el = f && (f.matches("textarea") ? f : f.querySelector("[data-m]"));
+      focusBlock = -1;
+      if (el) setTimeout(() => el.focus(), 50);
+    }
+  }
+
   function evaluate(i) {
     const rows = page().rows,
       r = rows[i],
@@ -271,6 +379,8 @@
     render();
   }
   function activeInput() {
+    const a = document.activeElement;
+    if (a && a.matches && a.matches("[data-m]")) return a;
     return document.querySelector(".sel [data-row]") || document.querySelector("[data-row]");
   }
   // The calculator's keys, as LaTeX for the typeset editor.
@@ -415,7 +525,7 @@
       '<nav class="bnav">' + b.items.map((x, i) => '<button data-bi="' + i + '" class="' + (i === sel ? "on" : "") + '">' + (i + 1) + "</button>").join("") + '<button id="bAdd">+ ' + (cards ? "Card" : "Page") + "</button></nav>" +
       "<label>" + (cards ? "Question" : "Page title") + ' <input id="bA" value="' + esc(it.a) + '"></label>' +
       "<label>" + (cards ? "Answer" : "Text") + ' <textarea id="bB" placeholder="' + (cards ? "The answer" : "Type one line per line. Start a line with # to make a heading. Long lines wrap and long pages continue on the next screen automatically.") + '">' + esc(it.b) + "</textarea></label>" +
-      '<div class="tnsbar"><button id="bPrev">Preview</button><button id="bDel">Delete this ' + (cards ? "card" : "page") + '</button><button id="bSend">Send to calculator</button><button id="bSave">Save as .tns</button><button id="bCode">Edit the code instead</button></div>' +
+      '<div class="tnsbar"><button id="bSym" title="Swap maths symbols the calculator may not draw for plain text">Symbols: </button><button id="bPrev">Preview</button><button id="bDel">Delete this ' + (cards ? "card" : "page") + '</button><button id="bSend">Send to calculator</button><button id="bSave">Save as .tns</button><button id="bCode">Edit the code instead</button></div>' +
       (cards ? "" : '<label>Paste a slab of notes <textarea id="bPaste" placeholder="Paste any notes here, then press Auto-format. It splits them into pages and headings for you."></textarea></label><div class="tnsbar"><button id="bFormat">Auto-format into pages</button></div><div class="tnsbar"><button id="bCopy">Copy as text for a Notes page</button><button id="bTxt">Download .txt</button><label class="file">Import a .lua or .txt notes file<input id="bLua" type="file" accept=".lua,.txt"></label></div>') +
       '<canvas id="bPreview" width="320" height="240" hidden></canvas>' +
       '<div class="tnsbar" id="bPrevBar" hidden><button id="bPp">&#9664; Back</button><button id="bPn">Next &#9654;</button>' + (cards ? '<button id="bPe">Show / hide answer</button>' : "") + "</div>" +
@@ -455,9 +565,23 @@
     }
     for (const pg of items) {
       const rows = [];
-      for (const l of (pg.b || "").replace(/\r/g, "").split("\n")) l.startsWith("# ") ? wrapJs(l.slice(2), "b", rows) : wrapJs(l, "r", rows);
-      const parts = Math.max(1, Math.ceil(rows.length / rowsPer));
-      for (let k = 0; k < parts; k++) out.push({ title: pg.a.trim() + (parts > 1 ? " (" + (k + 1) + "/" + parts + ")" : ""), rows: rows.slice(k * rowsPer, (k + 1) * rowsPer) });
+      for (const l of (pg.b || "").replace(/\r/g, "").split("\n")) {
+        if (l.startsWith("@m ") && window.MathEdit) {
+          ctx.font = "9px sans-serif";
+          const m = MathEdit.mathLine(ctx, l.slice(3), maxw);
+          rows.push({ m, slots: Math.max(1, Math.ceil((m.a + m.d + 4) / 14)), t: "", s: "r" });
+        } else l.startsWith("# ") ? wrapJs(l.slice(2), "b", rows) : wrapJs(l, "r", rows);
+      }
+      const list = [];
+      let cur = [], used = 0;
+      for (const r of rows) {
+        const need = r.slots || 1;
+        if (used + need > rowsPer && used > 0) { list.push(cur); cur = []; used = 0; }
+        cur.push(r);
+        used += need;
+      }
+      list.push(cur);
+      list.forEach((rs, k) => out.push({ title: pg.a.trim() + (list.length > 1 ? " (" + (k + 1) + "/" + list.length + ")" : ""), rows: rs }));
     }
     return out;
   }
@@ -483,10 +607,19 @@
       ctx.font = "bold 12px sans-serif";
       ctx.fillText(b.mode === "cards" ? b.title + "  " + (pv.i + 1) + "/" + sc.length : s.title, 10, 6);
       const rows = b.mode === "cards" && pv.ans ? s.rows.concat([{ t: "", s: "r" }], s.ans) : s.rows;
-      rows.slice(0, 12).forEach((r, k) => {
-        ctx.font = (r.s === "b" ? "bold " : "") + "9px sans-serif";
+      let yy = 30;
+      rows.forEach((r) => {
         ctx.fillStyle = col(r.s === "b" ? th.sub : th.body);
-        ctx.fillText(r.t, 10, 30 + k * 14);
+        ctx.strokeStyle = col(th.body);
+        if (r.m) {
+          r.m.draw(10, yy + r.m.a + 2);
+          yy += r.slots * 14;
+          return;
+        }
+        ctx.font = (r.s === "b" ? "bold " : "") + "9px sans-serif";
+        ctx.textBaseline = "top";
+        ctx.fillText(r.t, 10, yy);
+        yy += 14;
       });
       ctx.font = "9px sans-serif";
       ctx.fillStyle = col(th.hint);
@@ -533,6 +666,10 @@
         render();
       }
     };
+    const symBtn = $("#bSym");
+    const symLabel = () => (symBtn.textContent = "Symbols: " + (symOn() ? "replaced" : "kept"));
+    symLabel();
+    symBtn.onclick = () => { setSymOn(!symOn()); symLabel(); };
     $("#bPrev").onclick = () => {
       cv.hidden = $("#bPrevBar").hidden = !cv.hidden;
       pv.i = b.sel;
@@ -582,14 +719,14 @@
     if ($("#bCopy")) {
       $("#bCopy").onclick = async () => {
         try {
-          await navigator.clipboard.writeText(TNS.plainNotes(b));
+          await navigator.clipboard.writeText(TNS.plainNotes(b, { mathToPlain: MathEdit.toPlain, replaceSymbols: symOn() }));
           out.textContent = "Copied. In the TI-Nspire software open a Notes page and press Ctrl+V.";
         } catch (e) {
           out.textContent = "Could not copy automatically. Use Download .txt instead.";
         }
       };
       $("#bTxt").onclick = () => {
-        download((b.title || "notes").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "_") + ".txt", new TextEncoder().encode(TNS.plainNotes(b)), "text/plain");
+        download((b.title || "notes").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "_") + ".txt", new TextEncoder().encode(TNS.plainNotes(b, { mathToPlain: MathEdit.toPlain, replaceSymbols: symOn() })), "text/plain");
         out.textContent = "Saved. Open the .txt, select all, copy, and paste into a Notes page.";
       };
       $("#bLua").onchange = async (e) => {
@@ -618,7 +755,7 @@
     }
     $("#bSend").onclick = async () => {
       try {
-        const bytes = await TNS.write(TNS.newLuaDocument(TNS.luaViewer(b)));
+        const bytes = await TNS.write(TNS.newLuaDocument(TNS.luaViewer(Object.assign({}, b, { replaceSymbols: symOn() }))));
         await CalcUI.offer((b.title || "app").replace(/[^\w\- ]+/g, "").trim() + ".tns", bytes);
       } catch (e) {
         out.textContent = "Could not send: " + e.message;
@@ -626,7 +763,7 @@
     };
     $("#bSave").onclick = async () => {
       try {
-        const bytes = await TNS.write(TNS.newLuaDocument(TNS.luaViewer(b)));
+        const bytes = await TNS.write(TNS.newLuaDocument(TNS.luaViewer(Object.assign({}, b, { replaceSymbols: symOn() }))));
         download((b.title || "app").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "_") + ".tns", bytes);
         out.textContent = "Saved. Copy the .tns to your calculator.";
       } catch (e) {
@@ -636,7 +773,7 @@
     $("#bCode").onclick = () => {
       if (!confirm("Switch to the code view? You can then edit the Lua by hand, but the simple builder will no longer be used for this page.")) return;
       try {
-        p.lua = TNS.luaViewer(b);
+        p.lua = TNS.luaViewer(Object.assign({}, b, { replaceSymbols: symOn() }));
         p.builder = null;
         p.sel = 0;
         render();
@@ -883,7 +1020,8 @@
         else if (a === "del") insert("del");
         else if (a === "enter") {
           let x = activeInput();
-          if (x) evaluate(+x.dataset.row);
+          if (x && x.dataset.m != null) x.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+          else if (x) evaluate(+x.dataset.row);
         }
       }),
   );
