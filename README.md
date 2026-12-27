@@ -73,6 +73,7 @@ Everything below runs in your browser with nothing to install. My main site is <
 | [Part Doctor](https://ed13s.github.io/doc/) | Check and repair Fritzing parts |
 | [Enclosure Generator](https://ed13s.github.io/Enclosure-Generator/) | AI-made 3D-printable cases |
 | [Exam Timer](https://ed13s.github.io/Exam-Timer/) | Reading and writing time countdown |
+| [Part Finder](https://ed13s.github.io/Part-Finder/) | Find and price the parts for your build |
 <!-- more-tools:end -->
 
 ## Licence
@@ -83,9 +84,9 @@ This project is licensed under GPL-3.0-or-later (see LICENSE), because it includ
 
 ## Mac app and iPad
 
-- **Mac app** (USB works, Safari can't do it): see `mac-app/README.md`. Build it from **Actions → Build Mac app**.
+- **Mac app** (USB works, which Safari can't do): [download CAS OS for Mac](https://github.com/Ed13S/cas-os/releases/latest/download/CAS.OS-1.0.0-universal.dmg).
 - **iPad**: tap the calculator rows and use the on-screen keys (the iPad keyboard stays hidden); the **⌨** button in the top bar switches the device keyboard on. iPad can't send over USB (Apple blocks it), so the send buttons save the file to Files / the share sheet instead.
 
 ## Typeset maths entry
 
-Calculator rows are real maths editors (MathLive), like the older nspire-web: type `x^2` and the 2 becomes a power, press the ÷ key (or `/`) for a fraction, the √ key for a root. Words such as `solve(`, `factor(`, `integral(` work as typed. Press **▶** (or the right arrow) to leave a power, root or fraction. The **ƒ(x)** button in the top bar switches back to plain text entry. Each row's maths is converted to the plain text the CAS engine reads (`mathedit.js`).
+Calculator rows are real maths editors (MathLive), like the older nspire-web: type `x^2` and the 2 becomes a power, press the ÷ key (or `/`) for a fraction, the √ key for a root. Words such as `solve(`, `factor(`, `integral(` work as typed. Press **▶** (or the right arrow) to leave a power, root or fraction. The **ƒ(x)** button in the top bar switches back to plain text entry. Each row's maths is converted to the plain text the CAS engine reads.
