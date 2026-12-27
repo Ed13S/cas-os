@@ -864,7 +864,10 @@ function on.escapeKey() idx = 1; show = false; platform.window:invalidate() end
   function luaViewer(spec) {
     const th = THEMES[spec.theme] || THEMES.dark;
     const rgb = (c) => "{" + c.join(", ") + "}";
-    const items = (spec.items || []).filter((it) => String(it.a || "").trim() || String(it.b || "").trim());
+    const clean = (s) => String(s || "").split("\n").map((l) => (/^@m /.test(l) ? l : replaceSymbols(l))).join("\n");
+    const items = (spec.items || [])
+      .map((it) => (spec.replaceSymbols === false ? it : Object.assign({}, it, { a: clean(it.a), b: clean(it.b) })))
+      .filter((it) => String(it.a || "").trim() || String(it.b || "").trim());
     if (!items.length) throw new Error("Add at least one " + (spec.mode === "cards" ? "card" : "page") + " first.");
     const head =
       "-- " + String(spec.title || "CAS OS app").replace(/[\r\n]+/g, " ") + " (made with CAS OS)\n" +
@@ -953,10 +956,20 @@ function on.escapeKey() idx = 1; show = false; platform.window:invalidate() end
   /** ASCII maths -> the symbols the calculator's Notes font is known to draw (x^2 -> x², <= -> ≤, pi -> π, log_10 -> log₁₀). */
   const symbolize = (t) => SYMBOLS.reduce((x, [re, to]) => x.replace(re, to), String(t));
 
+  const RISKY = {
+    "×": "*", "·": "*", "⋅": "*", "÷": "/", "−": "-", "–": "-", "—": "-", "∞": "inf", "∑": "sum", "Σ": "sum", "∏": "prod", "∫": "int", "∂": "d",
+    "≈": "~=", "→": "->", "←": "<-", "↔": "<->", "∈": " in ", "∉": " not in ", "∠": "angle ", "°": " deg", "…": "...", "“": '"', "”": '"', "‘": "'", "’": "'",
+    "⁴": "^4", "⁵": "^5", "⁶": "^6", "⁷": "^7", "⁸": "^8", "⁹": "^9", "⁰": "^0", "¹": "^1", "ⁿ": "^n", "∝": " prop to ", "∴": "so ", "∵": "because ", "ℝ": "R", "ℕ": "N", "ℤ": "Z", "ℚ": "Q",
+    "∩": " and ", "∪": " or ", "⊂": " subset ", "∀": "for all ", "∃": "exists ", "∧": " and ", "∨": " or ", "¬": "not ", "λ": "lambda", "φ": "phi", "ε": "epsilon", "ρ": "rho", "τ": "tau", "γ": "gamma", "Ω": "Omega", "∇": "grad ",
+  };
+  /** Swap maths symbols the calculator Notes font may not draw for plain ASCII. Symbols known to work (² ³ √ π θ ≤ ≥ ≠ ± ...) are kept. */
+  const replaceSymbols = (t) => String(t).replace(/[^\x00-\x7f]/g, (c) => (c in RISKY ? RISKY[c] : c));
+
   /** Notes as plain text to paste into a Notes page. Page titles become "=== TITLE ===", headings "-- Heading --". */
   function plainNotes(b, opt) {
     const sym = !opt || opt.symbols !== false;
-    const fix = (t) => (sym ? SYMBOLS.reduce((x, [re, to]) => x.replace(re, to), t) : t);
+    const rep = !opt || opt.replaceSymbols !== false;
+    const fix = (t) => { const s = sym ? SYMBOLS.reduce((x, [re, to]) => x.replace(re, to), t) : t; return rep ? replaceSymbols(s) : s; };
     const out = [];
     if (b.title) out.push(String(b.title).toUpperCase(), "");
     for (const it of b.items) {
@@ -1140,5 +1153,5 @@ function on.escapeKey() idx = 1; show = false; platform.window:invalidate() end
     return null;
   }
 
-  return { symbolize, checkLua, chunkNotes, parseAiPages, localFormat, plainNotes, luaToItems, luaViewer, THEMES, read, write, setCodec, newLuaDocument, newPythonDocument, pythonProblemFile, luaFromDocument, replaceLua, luaFromCasDoc, encodeXml, decodeXml, decodeXmlLossless, crc32 };
+  return { symbolize, replaceSymbols, checkLua, chunkNotes, parseAiPages, localFormat, plainNotes, luaToItems, luaViewer, THEMES, read, write, setCodec, newLuaDocument, newPythonDocument, pythonProblemFile, luaFromDocument, replaceLua, luaFromCasDoc, encodeXml, decodeXml, decodeXmlLossless, crc32 };
 });

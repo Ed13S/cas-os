@@ -199,3 +199,12 @@ test("Notes text in the No-Code format becomes pages", () => {
   const back = TNS.localFormat(TNS.plainNotes({ title: "", items: r.items }, { symbols: false }));
   assert.deepEqual(back.items.map((p) => p.b), r.items.map((p) => p.b));
 });
+
+test("replaceSymbols swaps risky symbols and keeps the working ones", () => {
+  const T = require("../tns.js");
+  assert.equal(T.replaceSymbols("3×4 ÷ 2 − x² ≤ π ∞"), "3*4 / 2 - x² ≤ π inf");
+  const spec = { title: "T", items: [{ a: "A×B", b: "1 × 2\n@m \\times" }] };
+  assert.ok(T.luaViewer(spec).includes("1 * 2") && T.luaViewer(spec).includes("A*B") && T.luaViewer(spec).includes("@m \\\\times"));
+  assert.ok(T.luaViewer(Object.assign({}, spec, { replaceSymbols: false })).includes("1 × 2"));
+  assert.ok(T.plainNotes({ items: [{ a: "x", b: "a×b" }] }).includes("a*b"));
+});

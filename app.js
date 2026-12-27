@@ -67,6 +67,12 @@
   // On a touchscreen the calculator's own keys are used and the iPad keyboard stays hidden
   // (it covers the screen and capitalises "Solve"). The ⌨ button in the bar switches it on.
   // Typeset editor: real fractions, roots and powers as you type (MathLive). Falls back to plain text if it did not load.
+  function symOn() {
+    try { return localStorage.getItem("cas-os-replace-symbols") !== "0"; } catch (e) { return true; }
+  }
+  function setSymOn(v) {
+    try { localStorage.setItem("cas-os-replace-symbols", v ? "1" : "0"); } catch (e) { /* storage blocked */ }
+  }
   function typesetOn() {
     if (!(window.customElements && customElements.get("math-field")) || !window.MathEdit) return false;
     try { return localStorage.getItem("cas-os-typeset") !== "0"; } catch (e) { return true; }
@@ -519,7 +525,7 @@
       '<nav class="bnav">' + b.items.map((x, i) => '<button data-bi="' + i + '" class="' + (i === sel ? "on" : "") + '">' + (i + 1) + "</button>").join("") + '<button id="bAdd">+ ' + (cards ? "Card" : "Page") + "</button></nav>" +
       "<label>" + (cards ? "Question" : "Page title") + ' <input id="bA" value="' + esc(it.a) + '"></label>' +
       "<label>" + (cards ? "Answer" : "Text") + ' <textarea id="bB" placeholder="' + (cards ? "The answer" : "Type one line per line. Start a line with # to make a heading. Long lines wrap and long pages continue on the next screen automatically.") + '">' + esc(it.b) + "</textarea></label>" +
-      '<div class="tnsbar"><button id="bMath">∑ Insert maths</button><button id="bPrev">Preview</button><button id="bDel">Delete this ' + (cards ? "card" : "page") + '</button><button id="bSend">Send to calculator</button><button id="bSave">Save as .tns</button><button id="bCode">Edit the code instead</button></div>' +
+      '<div class="tnsbar"><button id="bSym" title="Swap maths symbols the calculator may not draw for plain text">Symbols: </button><button id="bPrev">Preview</button><button id="bDel">Delete this ' + (cards ? "card" : "page") + '</button><button id="bSend">Send to calculator</button><button id="bSave">Save as .tns</button><button id="bCode">Edit the code instead</button></div>' +
       (cards ? "" : '<label>Paste a slab of notes <textarea id="bPaste" placeholder="Paste any notes here, then press Auto-format. It splits them into pages and headings for you."></textarea></label><div class="tnsbar"><button id="bFormat">Auto-format into pages</button></div><div class="tnsbar"><button id="bCopy">Copy as text for a Notes page</button><button id="bTxt">Download .txt</button><label class="file">Import a .lua or .txt notes file<input id="bLua" type="file" accept=".lua,.txt"></label></div>') +
       '<canvas id="bPreview" width="320" height="240" hidden></canvas>' +
       '<div class="tnsbar" id="bPrevBar" hidden><button id="bPp">&#9664; Back</button><button id="bPn">Next &#9654;</button>' + (cards ? '<button id="bPe">Show / hide answer</button>' : "") + "</div>" +
@@ -660,22 +666,10 @@
         render();
       }
     };
-    let lastField = "#bB";
-    for (const id of ["#bA", "#bB"]) { const f = $(id); if (f) f.addEventListener("focus", () => (lastField = id)); }
-    $("#bMath").onclick = () => {
-      const f = $(lastField) || $("#bB");
-      const at = f.selectionStart == null ? f.value.length : f.selectionStart, end = f.selectionEnd == null ? at : f.selectionEnd;
-      MathBox.open((text, latex) => {
-        // notes pages draw real maths ("@m" line); the question/title field and the fallback stay plain text
-        const asMath = f.id === "bB" && latex;
-        const before = f.value.slice(0, at), after = f.value.slice(end);
-        const ins = asMath ? (before && !before.endsWith("\n") ? "\n" : "") + "@m " + latex + (after && !after.startsWith("\n") ? "\n" : "") : text;
-        f.value = before + ins + after;
-        f.setSelectionRange(before.length + ins.length, before.length + ins.length);
-        f.dispatchEvent(new Event("input", { bubbles: true }));
-        f.focus();
-      });
-    };
+    const symBtn = $("#bSym");
+    const symLabel = () => (symBtn.textContent = "Symbols: " + (symOn() ? "replaced" : "kept"));
+    symLabel();
+    symBtn.onclick = () => { setSymOn(!symOn()); symLabel(); };
     $("#bPrev").onclick = () => {
       cv.hidden = $("#bPrevBar").hidden = !cv.hidden;
       pv.i = b.sel;
@@ -725,14 +719,14 @@
     if ($("#bCopy")) {
       $("#bCopy").onclick = async () => {
         try {
-          await navigator.clipboard.writeText(TNS.plainNotes(b, { mathToPlain: MathEdit.toPlain }));
+          await navigator.clipboard.writeText(TNS.plainNotes(b, { mathToPlain: MathEdit.toPlain, replaceSymbols: symOn() }));
           out.textContent = "Copied. In the TI-Nspire software open a Notes page and press Ctrl+V.";
         } catch (e) {
           out.textContent = "Could not copy automatically. Use Download .txt instead.";
         }
       };
       $("#bTxt").onclick = () => {
-        download((b.title || "notes").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "_") + ".txt", new TextEncoder().encode(TNS.plainNotes(b, { mathToPlain: MathEdit.toPlain })), "text/plain");
+        download((b.title || "notes").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "_") + ".txt", new TextEncoder().encode(TNS.plainNotes(b, { mathToPlain: MathEdit.toPlain, replaceSymbols: symOn() })), "text/plain");
         out.textContent = "Saved. Open the .txt, select all, copy, and paste into a Notes page.";
       };
       $("#bLua").onchange = async (e) => {
@@ -761,7 +755,7 @@
     }
     $("#bSend").onclick = async () => {
       try {
-        const bytes = await TNS.write(TNS.newLuaDocument(TNS.luaViewer(b)));
+        const bytes = await TNS.write(TNS.newLuaDocument(TNS.luaViewer(Object.assign({}, b, { replaceSymbols: symOn() }))));
         await CalcUI.offer((b.title || "app").replace(/[^\w\- ]+/g, "").trim() + ".tns", bytes);
       } catch (e) {
         out.textContent = "Could not send: " + e.message;
@@ -769,7 +763,7 @@
     };
     $("#bSave").onclick = async () => {
       try {
-        const bytes = await TNS.write(TNS.newLuaDocument(TNS.luaViewer(b)));
+        const bytes = await TNS.write(TNS.newLuaDocument(TNS.luaViewer(Object.assign({}, b, { replaceSymbols: symOn() }))));
         download((b.title || "app").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "_") + ".tns", bytes);
         out.textContent = "Saved. Copy the .tns to your calculator.";
       } catch (e) {
@@ -779,7 +773,7 @@
     $("#bCode").onclick = () => {
       if (!confirm("Switch to the code view? You can then edit the Lua by hand, but the simple builder will no longer be used for this page.")) return;
       try {
-        p.lua = TNS.luaViewer(b);
+        p.lua = TNS.luaViewer(Object.assign({}, b, { replaceSymbols: symOn() }));
         p.builder = null;
         p.sel = 0;
         render();
