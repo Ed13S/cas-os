@@ -339,7 +339,15 @@
       r = rows[i],
       s = r.input.trim();
     if (!s) return;
-    const res = CASEngine.calculate(s, { math, Algebrite });
+    let res = CASEngine.calculate(s, { math, Algebrite });
+    if (res.kind === "error" && /is an equation/.test(res.output) && !/^\s*(solve|nsolve)\s*\(/i.test(s)) {
+      // an equation such as 5x-6=30: solve it for its letter (x first) instead of asking the user to type solve(...)
+      const v = (s.match(/(?<![A-Za-z])[a-z](?![A-Za-z])/g) || []).sort((p, q) => (p === "x" ? -1 : q === "x" ? 1 : 0))[0];
+      if (v) {
+        const sol = CASEngine.calculate("solve(" + s + "," + v + ")", { math, Algebrite });
+        if (sol.kind !== "error") res = sol;
+      }
+    }
     r.note = res.notes.join(" ");
     if (res.kind === "question") {
       // plain English, not maths: hand it to the AI tutor instead of the maths parser
@@ -384,8 +392,9 @@
     return document.querySelector(".sel [data-row]") || document.querySelector("[data-row]");
   }
   // The calculator's keys, as LaTeX for the typeset editor.
-  function mfInsert(x, v) {
+  function mfInsert(x, v, tex) {
     x.focus();
+    if (tex) return x.insert(tex);
     if (v === "del") return x.executeCommand("deleteBackward");
     let m;
     if (v === "^") return x.insert("^{#?}");
@@ -407,11 +416,11 @@
     x.value = all;
     x.setSelectionRange(before.length, before.length);
   }
-  function insert(v) {
+  function insert(v, tex) {
     let x = activeInput();
     if (!x) return;
     if (isMF(x)) {
-      mfInsert(x, v);
+      mfInsert(x, v, tex);
       x.dispatchEvent(new Event("input")); // make sure the row text is saved right away
       return;
     }
@@ -1008,8 +1017,83 @@
       alert("Could not make the .tns file: " + err.message);
     }
   };
+  // ---- Solver view: Microsoft-Math-Solver-style keyboard (123 / functions / letters) ----
+  (function buildSolverKeys() {
+    const host = $("#sv");
+    if (!host) return;
+    const F = (n) => ["\\operatorname{" + n + "}\\left(#?\\right)"];
+    // [label, text for plain rows, LaTeX for maths rows (optional), css class]
+    const num = [
+      ["AC", "@clear", "", "dark"], ["%", "%"], ["7", "7"], ["8", "8"], ["9", "9"], ["÷", "/"],
+      ["x", "x"], ["√▢", "sqrt(", "", ""], ["4", "4"], ["5", "5"], ["6", "6"], ["×", "*"],
+      ["▢²", "^2", "^{2}"], ["▢/▢", "/"], ["1", "1"], ["2", "2"], ["3", "3"], ["−", "-"],
+      ["(", "("], [")", ")"], ["0", "0"], [".", "."], ["=", "="], ["+", "+"],
+    ];
+    const fn = [
+      ["<", "<"], [">", ">"], ["≤", "<="], ["≥", ">="], ["≠", "!="], ["π", "pi", "\\pi "],
+      ["sin", "sin("], ["cos", "cos("], ["tan", "tan("], ["log", "log("], ["ln", "ln("], ["e", "e"],
+      ["eˣ", "exp(", "e^{#?}"], ["xⁿ", "^"], ["|x|", "abs(", "\\operatorname{abs}\\left(#?\\right)"], ["n!", "!"], ["max", "max("], ["min", "min("],
+      ["d/dx", "diff(", "\\operatorname{diff}\\left(#?,x\\right)"], ["∫", "integral(", "\\operatorname{integral}\\left(#?,x\\right)"], ["lim", "limit(", "\\operatorname{limit}\\left(#?,x,#?\\right)"], ["∞", "inf", "\\infty "], ["nPr", "npr(", "\\operatorname{npr}\\left(#?\\right)"], ["gcd", "gcd(", "\\operatorname{gcd}\\left(#?\\right)"],
+    ];
+    const ltr = "abcdefghijklmnopqrstuvwxyz".split("").map((c) => [c, c]).concat([["α", "alpha", "\\alpha "], ["β", "beta", "\\beta "], ["θ", "theta", "\\theta "], ["σ", "sigma", "\\sigma "], ["μ", "mu", "\\mu "], ["ω", "omega", "\\omega "]]);
+    const symMap = { "▢²": "^2", "√▢": "sqrt(", "▢/▢": "/" };
+    const key = (k, cols) => {
+      const [label, txt, tex, cls] = k;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.className = cls || (/^[0-9]$/.test(label) ? "num" : "");
+      b.dataset.insert = txt;
+      if (tex) b.dataset.tex = tex;
+      if (txt === "@clear") { delete b.dataset.insert; b.onclick = () => { const x = activeInput(); if (x && isMF(x)) x.value = ""; else if (x) x.value = ""; if (x) x.dispatchEvent(new Event("input")); }; }
+      return b;
+    };
+    const pad = (keys, cls) => {
+      const d = document.createElement("div");
+      d.className = "svpad " + cls;
+      keys.forEach((k) => d.appendChild(key(k)));
+      return d;
+    };
+    const tabs = document.createElement("div");
+    tabs.className = "svtabs";
+    const names = [["123", "num"], ["f ∫ △", "fn"], ["abc", "ltr"]];
+    const pads = { num: pad(num, "c6"), fn: pad(fn, "c6"), ltr: pad(ltr, "c8") };
+    const show = (n) => {
+      Object.entries(pads).forEach(([k, el]) => (el.hidden = k !== n));
+      tabs.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.svtab === n));
+    };
+    names.forEach(([l, n]) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = l; b.dataset.svtab = n; b.onclick = () => show(n);
+      tabs.appendChild(b);
+    });
+    const act = document.createElement("div");
+    act.className = "svact";
+    act.innerHTML = '<button data-nav="left">←</button><button data-nav="right">→</button><button data-nav="down" title="Next row">↵</button><button data-action="del">⌫</button><button data-action="enter" class="go">Solve ➤</button>';
+    host.append(tabs, pads.num, pads.fn, pads.ltr, act);
+    show("num");
+    host.addEventListener("pointerdown", (e) => e.preventDefault());
+  })();
+  function viewMode() {
+    let v = null;
+    try { v = localStorage.getItem("cas-os-view"); } catch (e) { /* storage blocked */ }
+    if (v === "solver" || v === "nspire") return v;
+    return window.matchMedia && matchMedia("(pointer: coarse)").matches ? "solver" : "nspire";
+  }
+  function applyView() {
+    const s = viewMode() === "solver";
+    document.body.classList.toggle("solver", s);
+    const vt = $("#viewToggle");
+    if (vt) vt.textContent = s ? "View: Solver" : "View: TI‑Nspire";
+  }
+  applyView();
+  const vtBtn = $("#viewToggle");
+  if (vtBtn) vtBtn.onclick = () => {
+    try { localStorage.setItem("cas-os-view", viewMode() === "solver" ? "nspire" : "solver"); } catch (e) { /* storage blocked */ }
+    applyView();
+  };
   document.querySelectorAll(".close").forEach((x) => (x.onclick = () => x.closest("dialog").close()));
-  document.querySelectorAll("[data-insert]").forEach((x) => (x.onclick = () => insert(x.dataset.insert)));
+  document.querySelectorAll("[data-insert]").forEach((x) => (x.onclick = () => insert(x.dataset.insert, x.dataset.tex)));
   document.querySelectorAll("[data-action]").forEach(
     (x) =>
       (x.onclick = () => {

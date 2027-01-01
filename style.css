@@ -59,3 +59,34 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .mbg button{min-width:40px;height:36px;font-size:16px;padding:0 8px}
 .mbhint{margin:12px 0 2px;font-size:12px;color:#536866}
 #mbPlain{margin:0 0 6px;padding:8px;background:#e7f0ef;border-radius:4px;white-space:pre-wrap;font-size:16px}
+
+/* ---- Solver view: clean page + Math-Solver-style keyboard ---- */
+#sv{display:none}
+body.solver{display:block;background:#fff;min-height:100dvh}
+body.solver .device{width:100%;max-width:900px;margin:0 auto;padding:0;border:0;border-radius:0;background:#fff;box-shadow:none}
+body.solver .device>header,body.solver .hardware,body.solver .letters,body.solver .screen footer{display:none}
+body.solver .bezel{background:#fff;padding:0;border-radius:0}
+body.solver .screen{min-height:100dvh;background:#fff;padding-bottom:300px}
+body.solver .bar{position:sticky;top:0;z-index:5;flex-wrap:wrap;background:#f3f3f5;border-bottom:1px solid #ddd;padding:8px}
+body.solver .bar button{background:#4b5157;font-size:12px;padding:7px 10px;border-radius:14px}
+body.solver .page{padding:14px 12px}
+body.solver .row{grid-template-columns:1fr;padding:8px 4px;border-radius:8px}
+body.solver .row>i{display:none}
+body.solver .row.sel{background:#eef7f9;border-color:#bfe0e6}
+body.solver .row math-field,body.solver .row input{font-size:26px}
+body.solver .row output{font-size:22px;color:#0a6b78;padding:4px 6px}
+body.solver #sv{display:block;position:fixed;left:0;right:0;bottom:0;z-index:10;background:#f3f3f5;padding:6px 6px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -4px 14px #0002}
+body.solver #sv>*{max-width:900px;margin-left:auto;margin-right:auto}
+.svtabs{display:flex;gap:6px;margin-bottom:6px}
+#sv .svtabs button{flex:1;padding:6px;border:0;border-radius:10px;background:#e0e0e4;font-size:14px;color:#333}
+#sv .svtabs button.on{background:#fff;font-weight:700;box-shadow:0 1px 3px #0003}
+.svpad{display:grid;gap:6px}.svpad.c6{grid-template-columns:repeat(6,1fr)}.svpad.c8{grid-template-columns:repeat(8,1fr)}
+.svpad[hidden]{display:none}
+#sv button{border:0;border-radius:10px;background:#e0e0e4;color:#111;min-height:46px;font-size:20px;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+#sv button.num{background:#fff}
+#sv button.dark{background:#4b5157;color:#fff}
+#sv button:active{filter:brightness(.9)}
+.svact{display:grid;grid-template-columns:repeat(4,1fr) 1.6fr;gap:6px;margin-top:6px}
+#sv .svact button{background:#4b5157;color:#fff}
+#sv .svact .go{background:#00b7cf;color:#fff;font-weight:700;font-size:17px}
+@media(max-width:430px){#sv button{min-height:42px;font-size:18px}body.solver .screen{padding-bottom:280px}}
