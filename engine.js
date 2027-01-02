@@ -247,7 +247,7 @@
   const MATH_WORDS = new Set(
     ("sin cos tan sec csc cot asin acos atan sinh cosh tanh sqrt cbrt abs exp log ln log10 log2 pi e i inf " +
       "floor ceil round min max mod gcd lcm det inv transpose sum prod mean median std var " +
-      "log10 log2 logb solve factor expand simplify diff derivative integral integrate int approx float d zeros nsolve completesquare limit fmin fmax tangentline arclen variance npr ncr stddev remainder randint approxfraction").split(" ")
+      "log10 log2 logb solve factor expand simplify diff derivative integral integrate int approx float d zeros nsolve completesquare limit fmin fmax tangentline arclen variance npr ncr stddev remainder randint approxfraction binompdf binomcdf poissonpdf poissoncdf geompdf normpdf normcdf invnorm").split(" ")
   );
 
   const QUESTION_WORDS = new Set(
@@ -543,7 +543,32 @@
    * deps = { math, Algebrite }
    * Returns { kind: "result"|"question"|"empty"|"error", output, notes[] }
    */
+  /** Probability functions (TI-style argument order), added to math.js once. */
+  function addStats(math) {
+    if (math.__casStats || typeof math.import !== "function") return;
+    math.__casStats = true;
+    const fact = (n) => { let r = 1; for (let i = 2; i <= n; i++) r *= i; return r; };
+    const C = (n, k) => (k < 0 || k > n ? 0 : Math.round(fact(n) / (fact(k) * fact(n - k))));
+    const bpdf = (n, p, k) => C(n, k) * Math.pow(p, k) * Math.pow(1 - p, n - k);
+    const ncdf = (z) => 0.5 * (1 + math.erf(z / Math.SQRT2));
+    const inv = (a, mu, s) => { let lo = -40, hi = 40; for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; ncdf(m) < a ? (lo = m) : (hi = m); } return mu + s * (lo + hi) / 2; };
+    math.import({
+      binompdf: (n, p, k) => bpdf(n, p, k),
+      binomcdf: (n, p, a, b) => { const lo = b === undefined ? 0 : a, hi = b === undefined ? a : b; let t = 0; for (let k = lo; k <= hi; k++) t += bpdf(n, p, k); return t; },
+      poissonpdf: (l, k) => Math.exp(-l) * Math.pow(l, k) / fact(k),
+      poissoncdf: (l, k) => { let t = 0; for (let i = 0; i <= k; i++) t += Math.exp(-l) * Math.pow(l, i) / fact(i); return t; },
+      geompdf: (p, k) => Math.pow(1 - p, k - 1) * p,
+      normpdf: (x, mu = 0, s = 1) => Math.exp(-0.5 * Math.pow((x - mu) / s, 2)) / (s * Math.sqrt(2 * Math.PI)),
+      normcdf: (lo, hi, mu = 0, s = 1) => ncdf((hi - mu) / s) - ncdf((lo - mu) / s),
+      invnorm: (a, mu = 0, s = 1) => inv(a, mu, s),
+      randint: (a, b) => a + Math.floor(Math.random() * (b - a + 1)),
+      ncr: (n, r) => C(n, r), npr: (n, r) => C(n, r) * fact(r),
+      sec: (x) => 1 / Math.cos(x), csc: (x) => 1 / Math.sin(x), cot: (x) => 1 / Math.tan(x),
+    }, { override: false, silent: true });
+  }
+
   function calculate(raw, deps) {
+    if (deps && deps.math) addStats(deps.math);
     const notes = [];
     let s = normalize(raw);
     if (!s) return { kind: "empty", output: "", notes };

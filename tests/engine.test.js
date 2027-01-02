@@ -145,3 +145,12 @@ test("typeset display reads back", () => {
   assert.equal(c("x⁻¹".replace("x", "2")), "0.5");
   assert.equal(c("solve(x²=9)"), "x = -3 or x = 3");
 });
+
+test("stats and extra functions", () => {
+  const M = require("mathjs"), math = M.create(M.all), Algebrite = require("algebrite"), E = require("../engine.js");
+  const c = (s) => E.calculate(s, { math, Algebrite }).output;
+  assert.equal(c("binompdf(10,0.5,5)"), "0.24609375");
+  assert.equal(c("ncr(5,2)"), "10");
+  assert.equal(c("logb(2,8)"), "3");
+  assert.ok(c("invnorm(0.975)").startsWith("1.95996"));
+});

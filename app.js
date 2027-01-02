@@ -1035,6 +1035,11 @@
       ["eˣ", "exp(", "e^{#?}"], ["xⁿ", "^"], ["|x|", "abs(", "\\operatorname{abs}\\left(#?\\right)"], ["n!", "!"], ["max", "max("], ["min", "min("],
       ["d/dx", "diff(", "\\operatorname{diff}\\left(#?,x\\right)"], ["∫", "integral(", "\\operatorname{integral}\\left(#?,x\\right)"], ["lim", "limit(", "\\operatorname{limit}\\left(#?,x,#?\\right)"], ["∞", "inf", "\\infty "], ["nPr", "npr(", "\\operatorname{npr}\\left(#?\\right)"], ["gcd", "gcd(", "\\operatorname{gcd}\\left(#?\\right)"],
     ];
+    const mk = (n) => [n, n + "("];
+    const more = [
+      "asin acos atan sinh cosh tanh sec csc cot cbrt log2 logb ceil floor round mod lcm gcd ncr npr abs exp solve nsolve factor expand simplify completesquare approx fmin fmax tangentline arclen det inv transpose mean median std var randint binompdf binomcdf normpdf normcdf invnorm poissonpdf poissoncdf geompdf"
+        .split(" ").map(mk),
+    ][0].concat([["ⁿ√", "root(", "\\sqrt[#?]{#?}"], ["n!", "!"]]);
     const ltr = "abcdefghijklmnopqrstuvwxyz".split("").map((c) => [c, c]).concat([["α", "alpha", "\\alpha "], ["β", "beta", "\\beta "], ["θ", "theta", "\\theta "], ["σ", "sigma", "\\sigma "], ["μ", "mu", "\\mu "], ["ω", "omega", "\\omega "]]);
     const symMap = { "▢²": "^2", "√▢": "sqrt(", "▢/▢": "/" };
     const key = (k, cols) => {
@@ -1056,8 +1061,8 @@
     };
     const tabs = document.createElement("div");
     tabs.className = "svtabs";
-    const names = [["123", "num"], ["f ∫ △", "fn"], ["abc", "ltr"]];
-    const pads = { num: pad(num, "c6"), fn: pad(fn, "c6"), ltr: pad(ltr, "c8") };
+    const names = [["123", "num"], ["f ∫ △", "fn"], ["more", "more"], ["abc", "ltr"]];
+    const pads = { num: pad(num, "c6"), fn: pad(fn, "c6"), more: pad(more, "c5"), ltr: pad(ltr, "c8") };
     const show = (n) => {
       Object.entries(pads).forEach(([k, el]) => (el.hidden = k !== n));
       tabs.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.svtab === n));
@@ -1070,7 +1075,7 @@
     const act = document.createElement("div");
     act.className = "svact";
     act.innerHTML = '<button data-nav="left">←</button><button data-nav="right">→</button><button data-nav="down" title="Next row">↵</button><button data-action="del">⌫</button><button data-action="enter" class="go">Solve ➤</button>';
-    host.append(tabs, pads.num, pads.fn, pads.ltr, act);
+    host.append(tabs, pads.num, pads.fn, pads.more, pads.ltr, act);
     show("num");
     host.addEventListener("pointerdown", (e) => e.preventDefault());
   })();
@@ -1086,6 +1091,33 @@
       } catch (e) { err = e; }
     }
     throw err;
+  }
+  /** Show what the AI read in an editable box (with a typeset preview) so mistakes can be fixed before solving. */
+  function reviewRead(text) {
+    const host = $("#sv");
+    let rv = $("#svReview");
+    if (!rv) {
+      rv = document.createElement("div");
+      rv.id = "svReview";
+      rv.innerHTML = '<label>Check what I read (edit if it is wrong). Use ; between lines.</label><math-field id="svRvPrev" read-only></math-field><input id="svRvText" spellcheck="false" autocapitalize="off" autocomplete="off"><div class="svact r"><button data-r="cancel">Cancel</button><button data-r="use" class="go">Use this ➤</button></div>';
+      host.prepend(rv);
+      rv.querySelector("#svRvText").addEventListener("input", (e) => prev(e.target.value));
+      rv.onclick = (e) => {
+        const r = e.target.dataset && e.target.dataset.r;
+        if (!r) return;
+        const v = rv.querySelector("#svRvText").value.trim();
+        rv.hidden = true;
+        if (r === "use" && v) putInRow(v);
+      };
+    }
+    const prev = (t) => {
+      const m = rv.querySelector("#svRvPrev");
+      try { if (m.setValue) m.setValue(MathEdit.textToLatex(t.split(";")[0], CASEngine.normalize)); } catch (e) { /* preview only */ }
+    };
+    rv.hidden = false;
+    rv.querySelector("#svRvText").value = text;
+    prev(text);
+    rv.querySelector("#svRvText").focus();
   }
   function putInRow(text) {
     const x = activeInput();
@@ -1120,8 +1152,8 @@
       });
       const text = await readMathImage(url);
       if (!text) throw Error("Could not find any maths in the image.");
-      st.textContent = "Read: " + text;
-      putInRow(text);
+      st.textContent = "Read it. Check it below.";
+      reviewRead(text);
     } catch (e) { st.textContent = "Scan failed: " + e.message; }
   }
   (function buildScanDraw() {
@@ -1160,10 +1192,10 @@
         try {
           const text = await readMathImage(cv.toDataURL("image/jpeg", 0.9));
           if (!text) throw Error("Could not read that. Try writing larger.");
-          st.textContent = "Read: " + text;
+          st.textContent = "Read it. Check it below.";
           strokes = []; paint();
           setMode("type");
-          putInRow(text);
+          reviewRead(text);
         } catch (err) { st.textContent = "Couldn't read it: " + err.message; }
       }
       paint();
