@@ -355,8 +355,8 @@
     r.note = res.notes.join(" ");
     if (res.kind === "question") {
       // plain English, not maths: hand it to the AI tutor instead of the maths parser
-      r.output = getKey() ? "Asking the AI tutor\u2026" : "That reads like a question. The AI key has not been set in config.js yet.";
-      if (getKey()) {
+      r.output = hasAI() ? "Asking the AI tutor\u2026" : "That reads like a question. Tap 🔑 AI to add a key.";
+      if (hasAI()) {
         const mine = r;
         tutorRequest(res.question)
           .then((t) => (mine.output = t))
@@ -367,7 +367,7 @@
       }
     } else {
       r.output = res.output;
-      if (res.kind === "error" && getKey()) {
+      if (res.kind === "error" && hasAI()) {
         // the calculator could not do it: let the AI tutor see the input and the error and explain
         const mine = r, err = res.output;
         r.output = err + "\nAsking the AI tutor\u2026";
@@ -438,7 +438,7 @@
     page().rows[+x.dataset.row].input = x.value;
     x.focus();
   }
-  async function aiRequest(system, user, model) {
+  async function orRequest(system, user, model) {
     const key = getKey();
     if (!key) throw Error("No AI key is set. Put it in config.js.");
     const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -453,17 +453,17 @@
       }),
     });
     const j = await res.json().catch(() => ({}));
-    if (res.status === 401 && !aiRequest.asked) {
+    if (res.status === 401 && !orRequest.asked) {
       // the saved key is invalid or revoked: let the person paste a working one (kept on this device only)
-      aiRequest.asked = true;
+      orRequest.asked = true;
       const k = (prompt("The AI key was rejected (invalid or revoked). Paste a working OpenRouter key. It is saved on this device only:") || "").trim();
       if (k) {
         try { localStorage.setItem("cas-os-key", k); } catch (e) { /* storage blocked */ }
-        aiRequest.asked = false;
-        return aiRequest(system, user, model);
+        orRequest.asked = false;
+        return orRequest(system, user, model);
       }
     }
-    aiRequest.asked = false;
+    orRequest.asked = false;
     if (!res.ok) throw Error((j.error && j.error.message) || "Request failed (" + res.status + ")");
     const text = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
     if (!text) throw Error("The AI returned an empty answer. Try again.");
@@ -723,7 +723,7 @@
         $("#bFormat").disabled = true;
         let got, how;
         try {
-          if (getKey()) {
+          if (hasAI()) {
             const r = await aiFormat(raw, (m) => (out.textContent = m));
             got = { items: r.pages.map((p) => ({ a: p.title, b: p.lines.join("\n") })) };
             how = r.used === r.parts ? "Formatted with the AI." : "The AI failed on " + (r.parts - r.used) + " part(s); those used the simple formatter.";
@@ -1123,14 +1123,80 @@
     show("num");
     host.addEventListener("pointerdown", (e) => e.preventDefault());
   })();
+  // ---- Gemini (Google) as an extra AI: great at photos and sketches ----
+  const hasAI = () => !!(getKey() || geminiKey());
+  const geminiKey = () => {
+    let k = "";
+    try { k = localStorage.getItem("cas-os-gemini") || ""; } catch (e) { /* storage blocked */ }
+    return k || (window.CAS_CONFIG && window.CAS_CONFIG.geminiKey) || "";
+  };
+  async function geminiRequest(system, parts) {
+    const key = geminiKey();
+    if (!key) throw Error("No Gemini key set.");
+    let err;
+    for (const model of ["gemini-2.5-flash", "gemini-2.0-flash"]) {
+      try {
+        const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(key), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts }] }),
+        });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) throw Error((j.error && j.error.message) || "Gemini request failed (" + res.status + ")");
+        const t = j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts.map((p) => p.text || "").join("");
+        if (!t) throw Error("Gemini returned an empty answer.");
+        return t;
+      } catch (e) { err = e; if (/API key|permission|PERMISSION|UNAUTHENTICATED/i.test(e.message)) break; }
+    }
+    throw err;
+  }
+  /** OpenRouter first; if it fails and a Gemini key is set, Gemini answers instead. */
+  async function aiRequest(system, user, model) {
+    try {
+      return await orRequest(system, user, model);
+    } catch (e) {
+      if (!geminiKey() || typeof user !== "string") throw e;
+      return geminiRequest(system, [{ text: user }]);
+    }
+  }
+  function openKeys() {
+    let d = $("#keysDlg");
+    if (!d) {
+      d = document.createElement("dialog");
+      d.id = "keysDlg";
+      d.innerHTML = '<h2>AI keys</h2><p>Kept on this device only. Gemini is tried first for Scan and Draw (it reads photos and sketches well); OpenRouter is the fallback, and Gemini is also the fallback for the AI tutor.</p><label>Gemini key (aistudio.google.com/apikey)<input id="kGem" autocomplete="off" spellcheck="false" style="width:100%"></label><br><br><label>OpenRouter key<input id="kOr" autocomplete="off" spellcheck="false" style="width:100%"></label><br><br><button id="kSave">Save</button> <button class="close">Close</button>';
+      document.body.appendChild(d);
+      d.querySelector(".close").onclick = () => d.close();
+      d.querySelector("#kSave").onclick = () => {
+        try {
+          const g = d.querySelector("#kGem").value.trim(), o = d.querySelector("#kOr").value.trim();
+          g ? localStorage.setItem("cas-os-gemini", g) : localStorage.removeItem("cas-os-gemini");
+          o ? localStorage.setItem("cas-os-key", o) : localStorage.removeItem("cas-os-key");
+        } catch (e) { /* storage blocked */ }
+        d.close();
+      };
+    }
+    let g = "", o = "";
+    try { g = localStorage.getItem("cas-os-gemini") || ""; o = localStorage.getItem("cas-os-key") || ""; } catch (e) { /* storage blocked */ }
+    d.querySelector("#kGem").value = g;
+    d.querySelector("#kOr").value = o;
+    d.showModal();
+  }
   // ---- Scan / Draw: read maths from a photo or a sketch with a vision model ----
   async function readMathImage(dataUrl) {
     const sys = "You read handwritten or printed maths from an image. Reply with ONLY the expression or equation on one line in plain ASCII: x^2, sqrt(x), a/b, *, pi, integral(f,x). Use + - * / ^ = ( ). If there are several lines, join them with ' ; '. No words, no LaTeX, no explanation.";
     const user = [{ type: "text", text: "Transcribe the maths in this image." }, { type: "image_url", image_url: { url: dataUrl } }];
     let err;
+    const clean = (t) => t.replace(/```[a-z]*|```|\$|\\\(|\\\)/g, "").split("\n")[0].trim();
+    if (geminiKey()) {
+      try {
+        const m = /^data:([^;]+);base64,(.*)$/.exec(dataUrl);
+        return clean(await geminiRequest(sys, [{ text: "Transcribe the maths in this image." }, { inline_data: { mime_type: m[1], data: m[2] } }]));
+      } catch (e) { err = e; }
+    }
     for (const m of ["google/gemma-3-27b-it:free", "openrouter/free"]) {
       try {
-        const t = await aiRequest(sys, user, m);
+        const t = await orRequest(sys, user, m);
         return t.replace(/```[a-z]*|```|\$|\\\(|\\\)/g, "").split("\n")[0].trim();
       } catch (e) { err = e; }
     }
@@ -1270,6 +1336,8 @@
     if (vt) vt.textContent = s ? "View: Solver" : "View: TI‑Nspire";
   }
   applyView();
+  const kbtn = $("#keysBtn");
+  if (kbtn) kbtn.onclick = openKeys;
   const vtBtn = $("#viewToggle");
   if (vtBtn) vtBtn.onclick = () => {
     try { localStorage.setItem("cas-os-view", viewMode() === "solver" ? "nspire" : "solver"); } catch (e) { /* storage blocked */ }

@@ -91,7 +91,7 @@ This project is licensed under GPL-3.0-or-later (see LICENSE), because it includ
 
 The **View** button in the top bar switches between the **TI-Nspire** look (calculator body and keys) and the **Solver** look: a clean page with big typeset rows and a Microsoft-Math-Solver-style keyboard (tabs for numbers, functions and letters, with `=`, `<`, `>`, fractions, roots, powers, Greek letters, d/dx, integral, limit). Typing an equation such as `5x-6=30` and pressing **Solve** gives `x = 36/5`. Phones and iPads open in Solver view by default.
 
-**Scan and Draw (Solver view):** tap **Scan** to photograph (or pick) a page of maths, or **Draw** to write it with your finger or Apple Pencil and press **Read it**. An AI vision model turns the picture into rows and solves them. It uses the AI key in `config.js`, so it needs internet and can misread messy writing: check the row it fills in.
+**Scan and Draw (Solver view):** tap **Scan** to photograph (or pick) a page of maths, or **Draw** to write it with your finger or Apple Pencil and press **Read it**. An AI vision model turns the picture into rows and solves them. Tap **🔑 AI** to add a **Gemini** key (free at aistudio.google.com/apikey; Gemini reads photos and sketches very well and is tried first) and/or an OpenRouter key (fallback). Keys are kept on your device only. It needs internet and can misread messy writing: check the row it fills in.
 
 ## Typeset maths entry
 
