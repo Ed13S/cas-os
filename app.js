@@ -50,7 +50,11 @@
       }
       $("#name").textContent = doc.name || "My Document";
     },
-    getKey = () => (window.CAS_CONFIG && window.CAS_CONFIG.openrouterKey) || "",
+    getKey = () => {
+      let k = "";
+      try { k = localStorage.getItem("cas-os-key") || ""; } catch (e) { /* storage blocked */ }
+      return k || (window.CAS_CONFIG && window.CAS_CONFIG.openrouterKey) || "";
+    },
     download = (name, bytes, type) => {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([bytes], { type: type || "application/octet-stream" }));
@@ -449,6 +453,17 @@
       }),
     });
     const j = await res.json().catch(() => ({}));
+    if (res.status === 401 && !aiRequest.asked) {
+      // the saved key is invalid or revoked: let the person paste a working one (kept on this device only)
+      aiRequest.asked = true;
+      const k = (prompt("The AI key was rejected (invalid or revoked). Paste a working OpenRouter key. It is saved on this device only:") || "").trim();
+      if (k) {
+        try { localStorage.setItem("cas-os-key", k); } catch (e) { /* storage blocked */ }
+        aiRequest.asked = false;
+        return aiRequest(system, user, model);
+      }
+    }
+    aiRequest.asked = false;
     if (!res.ok) throw Error((j.error && j.error.message) || "Request failed (" + res.status + ")");
     const text = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
     if (!text) throw Error("The AI returned an empty answer. Try again.");
@@ -1024,10 +1039,10 @@
     const F = (n) => ["\\operatorname{" + n + "}\\left(#?\\right)"];
     // [label, text for plain rows, LaTeX for maths rows (optional), css class]
     const num = [
-      ["AC", "@clear", "", "dark"], ["%", "%"], ["7", "7"], ["8", "8"], ["9", "9"], ["÷", "/"],
-      ["x", "x"], ["√▢", "sqrt(", "", ""], ["4", "4"], ["5", "5"], ["6", "6"], ["×", "*"],
+      ["AC", "@clear", "", "dark"], [",", ",", "", "", [["%", "%"], [";", ";"], ["!", "!"], ["'", "'"]]], ["7", "7"], ["8", "8"], ["9", "9"], ["÷", "/", "", "", [["/", "/"], ["∶", "/"]]],
+      ["x", "x", "", "", [["y", "y"], ["z", "z"], ["t", "t"], ["n", "n"]]], ["√▢", "sqrt(", "", ""], ["4", "4"], ["5", "5"], ["6", "6"], ["×", "*"],
       ["▢²", "^2", "^{2}"], ["▢/▢", "/"], ["1", "1"], ["2", "2"], ["3", "3"], ["−", "-"],
-      ["(", "("], [")", ")"], ["0", "0"], [".", "."], ["=", "="], ["+", "+"],
+      ["(", "(", "", "", [["[", "["], ["{", "{"], ["|", "|"]]], [")", ")", "", "", [["]", "]"], ["}", "}"]]], ["0", "0"], [".", ".", "", "", [[",", ","]]], ["=", "=", "", "", [["≠", "!="], ["≤", "<="], ["≥", ">="], ["<", "<"], [">", ">"]]], ["+", "+", "", "", [["±", "+/-"]]],
     ];
     const fn = [
       ["<", "<"], [">", ">"], ["≤", "<="], ["≥", ">="], ["≠", "!="], ["π", "pi", "\\pi "],
@@ -1035,10 +1050,15 @@
       ["eˣ", "exp(", "e^{#?}"], ["xⁿ", "^"], ["|x|", "abs(", "\\operatorname{abs}\\left(#?\\right)"], ["n!", "!"], ["max", "max("], ["min", "min("],
       ["d/dx", "diff(", "\\operatorname{diff}\\left(#?,x\\right)"], ["∫", "integral(", "\\operatorname{integral}\\left(#?,x\\right)"], ["lim", "limit(", "\\operatorname{limit}\\left(#?,x,#?\\right)"], ["∞", "inf", "\\infty "], ["nPr", "npr(", "\\operatorname{npr}\\left(#?\\right)"], ["gcd", "gcd(", "\\operatorname{gcd}\\left(#?\\right)"],
     ];
+    const mk = (n) => [n, n + "("];
+    const more = [
+      "asin acos atan sinh cosh tanh sec csc cot cbrt log2 logb ceil floor round mod lcm gcd ncr npr abs exp solve nsolve factor expand simplify completesquare approx fmin fmax tangentline arclen det inv transpose mean median std var randint binompdf binomcdf normpdf normcdf invnorm poissonpdf poissoncdf geompdf"
+        .split(" ").map(mk),
+    ][0].concat([["ⁿ√", "root(", "\\sqrt[#?]{#?}"], ["n!", "!"]]);
     const ltr = "abcdefghijklmnopqrstuvwxyz".split("").map((c) => [c, c]).concat([["α", "alpha", "\\alpha "], ["β", "beta", "\\beta "], ["θ", "theta", "\\theta "], ["σ", "sigma", "\\sigma "], ["μ", "mu", "\\mu "], ["ω", "omega", "\\omega "]]);
     const symMap = { "▢²": "^2", "√▢": "sqrt(", "▢/▢": "/" };
     const key = (k, cols) => {
-      const [label, txt, tex, cls] = k;
+      const [label, txt, tex, cls, alts] = k;
       const b = document.createElement("button");
       b.type = "button";
       b.textContent = label;
@@ -1046,7 +1066,36 @@
       b.dataset.insert = txt;
       if (tex) b.dataset.tex = tex;
       if (txt === "@clear") { delete b.dataset.insert; b.onclick = () => { const x = activeInput(); if (x && isMF(x)) x.value = ""; else if (x) x.value = ""; if (x) x.dispatchEvent(new Event("input")); }; }
+      if (alts) {
+        // hold the key to pick one of its alternatives
+        let timer = null, held = false;
+        b.addEventListener("pointerdown", () => {
+          held = false;
+          timer = setTimeout(() => { held = true; showAlts(b, alts); }, 350);
+        });
+        const stop = () => clearTimeout(timer);
+        b.addEventListener("pointerup", stop); b.addEventListener("pointerleave", stop); b.addEventListener("pointercancel", stop);
+        b.addEventListener("click", (e) => { if (held) { e.stopImmediatePropagation(); e.preventDefault(); held = false; } }, true);
+        b.classList.add("hasalt");
+      }
       return b;
+    };
+    const showAlts = (anchor, alts) => {
+      let pop = $("#svAlt");
+      if (!pop) { pop = document.createElement("div"); pop.id = "svAlt"; document.body.appendChild(pop); }
+      pop.innerHTML = "";
+      alts.forEach(([l, t, tx]) => {
+        const bt = document.createElement("button");
+        bt.type = "button"; bt.textContent = l;
+        bt.onpointerdown = (e) => e.preventDefault();
+        bt.onclick = () => { pop.hidden = true; insert(t, tx); };
+        pop.appendChild(bt);
+      });
+      const r = anchor.getBoundingClientRect();
+      pop.hidden = false;
+      pop.style.left = Math.max(4, Math.min(innerWidth - pop.offsetWidth - 4, r.left)) + "px";
+      pop.style.top = r.top - pop.offsetHeight - 6 + "px";
+      setTimeout(() => document.addEventListener("pointerdown", (e) => { if (!pop.contains(e.target)) pop.hidden = true; }, { once: true }), 0);
     };
     const pad = (keys, cls) => {
       const d = document.createElement("div");
@@ -1056,8 +1105,8 @@
     };
     const tabs = document.createElement("div");
     tabs.className = "svtabs";
-    const names = [["123", "num"], ["f ∫ △", "fn"], ["abc", "ltr"]];
-    const pads = { num: pad(num, "c6"), fn: pad(fn, "c6"), ltr: pad(ltr, "c8") };
+    const names = [["123", "num"], ["f ∫ △", "fn"], ["more", "more"], ["abc", "ltr"]];
+    const pads = { num: pad(num, "c6"), fn: pad(fn, "c6"), more: pad(more, "c5"), ltr: pad(ltr, "c8") };
     const show = (n) => {
       Object.entries(pads).forEach(([k, el]) => (el.hidden = k !== n));
       tabs.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.svtab === n));
@@ -1070,7 +1119,7 @@
     const act = document.createElement("div");
     act.className = "svact";
     act.innerHTML = '<button data-nav="left">←</button><button data-nav="right">→</button><button data-nav="down" title="Next row">↵</button><button data-action="del">⌫</button><button data-action="enter" class="go">Solve ➤</button>';
-    host.append(tabs, pads.num, pads.fn, pads.ltr, act);
+    host.append(tabs, pads.num, pads.fn, pads.more, pads.ltr, act);
     show("num");
     host.addEventListener("pointerdown", (e) => e.preventDefault());
   })();
@@ -1086,6 +1135,33 @@
       } catch (e) { err = e; }
     }
     throw err;
+  }
+  /** Show what the AI read in an editable box (with a typeset preview) so mistakes can be fixed before solving. */
+  function reviewRead(text) {
+    const host = $("#sv");
+    let rv = $("#svReview");
+    if (!rv) {
+      rv = document.createElement("div");
+      rv.id = "svReview";
+      rv.innerHTML = '<label>Check what I read (edit if it is wrong). Use ; between lines.</label><math-field id="svRvPrev" read-only></math-field><input id="svRvText" spellcheck="false" autocapitalize="off" autocomplete="off"><div class="svact r"><button data-r="cancel">Cancel</button><button data-r="use" class="go">Use this ➤</button></div>';
+      host.prepend(rv);
+      rv.querySelector("#svRvText").addEventListener("input", (e) => prev(e.target.value));
+      rv.onclick = (e) => {
+        const r = e.target.dataset && e.target.dataset.r;
+        if (!r) return;
+        const v = rv.querySelector("#svRvText").value.trim();
+        rv.hidden = true;
+        if (r === "use" && v) putInRow(v);
+      };
+    }
+    const prev = (t) => {
+      const m = rv.querySelector("#svRvPrev");
+      try { if (m.setValue) m.setValue(MathEdit.textToLatex(t.split(";")[0], CASEngine.normalize)); } catch (e) { /* preview only */ }
+    };
+    rv.hidden = false;
+    rv.querySelector("#svRvText").value = text;
+    prev(text);
+    rv.querySelector("#svRvText").focus();
   }
   function putInRow(text) {
     const x = activeInput();
@@ -1120,8 +1196,8 @@
       });
       const text = await readMathImage(url);
       if (!text) throw Error("Could not find any maths in the image.");
-      st.textContent = "Read: " + text;
-      putInRow(text);
+      st.textContent = "Read it. Check it below.";
+      reviewRead(text);
     } catch (e) { st.textContent = "Scan failed: " + e.message; }
   }
   (function buildScanDraw() {
@@ -1160,10 +1236,10 @@
         try {
           const text = await readMathImage(cv.toDataURL("image/jpeg", 0.9));
           if (!text) throw Error("Could not read that. Try writing larger.");
-          st.textContent = "Read: " + text;
+          st.textContent = "Read it. Check it below.";
           strokes = []; paint();
           setMode("type");
-          putInRow(text);
+          reviewRead(text);
         } catch (err) { st.textContent = "Couldn't read it: " + err.message; }
       }
       paint();
