@@ -87,6 +87,10 @@ This project is licensed under GPL-3.0-or-later (see LICENSE), because it includ
 - **Mac app** (USB works, which Safari can't do): [download CAS OS for Mac](https://github.com/Ed13S/cas-os/releases/latest/download/CAS.OS-1.0.0-universal.dmg).
 - **iPad**: tap the calculator rows and use the on-screen keys (the iPad keyboard stays hidden); the **⌨** button in the top bar switches the device keyboard on. iPad can't send over USB (Apple blocks it), so the send buttons save the file to Files / the share sheet instead.
 
+## Two views: TI-Nspire and Solver
+
+The **View** button in the top bar switches between the **TI-Nspire** look (calculator body and keys) and the **Solver** look: a clean page with big typeset rows and a Microsoft-Math-Solver-style keyboard (tabs for numbers, functions and letters, with `=`, `<`, `>`, fractions, roots, powers, Greek letters, d/dx, integral, limit). Typing an equation such as `5x-6=30` and pressing **Solve** gives `x = 36/5`. Phones and iPads open in Solver view by default.
+
 ## Typeset maths entry
 
 Calculator rows are real maths editors (MathLive), like the older nspire-web: type `x^2` and the 2 becomes a power, press the ÷ key (or `/`) for a fraction, the √ key for a root. Words such as `solve(`, `factor(`, `integral(` work as typed. Press **▶** (or the right arrow) to leave a power, root or fraction. The **ƒ(x)** button in the top bar switches back to plain text entry. Each row's maths is converted to the plain text the CAS engine reads (`mathedit.js`).
