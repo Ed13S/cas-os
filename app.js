@@ -50,7 +50,11 @@
       }
       $("#name").textContent = doc.name || "My Document";
     },
-    getKey = () => (window.CAS_CONFIG && window.CAS_CONFIG.openrouterKey) || "",
+    getKey = () => {
+      let k = "";
+      try { k = localStorage.getItem("cas-os-key") || ""; } catch (e) { /* storage blocked */ }
+      return k || (window.CAS_CONFIG && window.CAS_CONFIG.openrouterKey) || "";
+    },
     download = (name, bytes, type) => {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([bytes], { type: type || "application/octet-stream" }));
@@ -449,6 +453,17 @@
       }),
     });
     const j = await res.json().catch(() => ({}));
+    if (res.status === 401 && !aiRequest.asked) {
+      // the saved key is invalid or revoked: let the person paste a working one (kept on this device only)
+      aiRequest.asked = true;
+      const k = (prompt("The AI key was rejected (invalid or revoked). Paste a working OpenRouter key. It is saved on this device only:") || "").trim();
+      if (k) {
+        try { localStorage.setItem("cas-os-key", k); } catch (e) { /* storage blocked */ }
+        aiRequest.asked = false;
+        return aiRequest(system, user, model);
+      }
+    }
+    aiRequest.asked = false;
     if (!res.ok) throw Error((j.error && j.error.message) || "Request failed (" + res.status + ")");
     const text = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
     if (!text) throw Error("The AI returned an empty answer. Try again.");
@@ -1024,10 +1039,10 @@
     const F = (n) => ["\\operatorname{" + n + "}\\left(#?\\right)"];
     // [label, text for plain rows, LaTeX for maths rows (optional), css class]
     const num = [
-      ["AC", "@clear", "", "dark"], ["%", "%"], ["7", "7"], ["8", "8"], ["9", "9"], ["÷", "/"],
-      ["x", "x"], ["√▢", "sqrt(", "", ""], ["4", "4"], ["5", "5"], ["6", "6"], ["×", "*"],
+      ["AC", "@clear", "", "dark"], [",", ",", "", "", [["%", "%"], [";", ";"], ["!", "!"], ["'", "'"]]], ["7", "7"], ["8", "8"], ["9", "9"], ["÷", "/", "", "", [["/", "/"], ["∶", "/"]]],
+      ["x", "x", "", "", [["y", "y"], ["z", "z"], ["t", "t"], ["n", "n"]]], ["√▢", "sqrt(", "", ""], ["4", "4"], ["5", "5"], ["6", "6"], ["×", "*"],
       ["▢²", "^2", "^{2}"], ["▢/▢", "/"], ["1", "1"], ["2", "2"], ["3", "3"], ["−", "-"],
-      ["(", "("], [")", ")"], ["0", "0"], [".", "."], ["=", "="], ["+", "+"],
+      ["(", "(", "", "", [["[", "["], ["{", "{"], ["|", "|"]]], [")", ")", "", "", [["]", "]"], ["}", "}"]]], ["0", "0"], [".", ".", "", "", [[",", ","]]], ["=", "=", "", "", [["≠", "!="], ["≤", "<="], ["≥", ">="], ["<", "<"], [">", ">"]]], ["+", "+", "", "", [["±", "+/-"]]],
     ];
     const fn = [
       ["<", "<"], [">", ">"], ["≤", "<="], ["≥", ">="], ["≠", "!="], ["π", "pi", "\\pi "],
@@ -1043,7 +1058,7 @@
     const ltr = "abcdefghijklmnopqrstuvwxyz".split("").map((c) => [c, c]).concat([["α", "alpha", "\\alpha "], ["β", "beta", "\\beta "], ["θ", "theta", "\\theta "], ["σ", "sigma", "\\sigma "], ["μ", "mu", "\\mu "], ["ω", "omega", "\\omega "]]);
     const symMap = { "▢²": "^2", "√▢": "sqrt(", "▢/▢": "/" };
     const key = (k, cols) => {
-      const [label, txt, tex, cls] = k;
+      const [label, txt, tex, cls, alts] = k;
       const b = document.createElement("button");
       b.type = "button";
       b.textContent = label;
@@ -1051,7 +1066,36 @@
       b.dataset.insert = txt;
       if (tex) b.dataset.tex = tex;
       if (txt === "@clear") { delete b.dataset.insert; b.onclick = () => { const x = activeInput(); if (x && isMF(x)) x.value = ""; else if (x) x.value = ""; if (x) x.dispatchEvent(new Event("input")); }; }
+      if (alts) {
+        // hold the key to pick one of its alternatives
+        let timer = null, held = false;
+        b.addEventListener("pointerdown", () => {
+          held = false;
+          timer = setTimeout(() => { held = true; showAlts(b, alts); }, 350);
+        });
+        const stop = () => clearTimeout(timer);
+        b.addEventListener("pointerup", stop); b.addEventListener("pointerleave", stop); b.addEventListener("pointercancel", stop);
+        b.addEventListener("click", (e) => { if (held) { e.stopImmediatePropagation(); e.preventDefault(); held = false; } }, true);
+        b.classList.add("hasalt");
+      }
       return b;
+    };
+    const showAlts = (anchor, alts) => {
+      let pop = $("#svAlt");
+      if (!pop) { pop = document.createElement("div"); pop.id = "svAlt"; document.body.appendChild(pop); }
+      pop.innerHTML = "";
+      alts.forEach(([l, t, tx]) => {
+        const bt = document.createElement("button");
+        bt.type = "button"; bt.textContent = l;
+        bt.onpointerdown = (e) => e.preventDefault();
+        bt.onclick = () => { pop.hidden = true; insert(t, tx); };
+        pop.appendChild(bt);
+      });
+      const r = anchor.getBoundingClientRect();
+      pop.hidden = false;
+      pop.style.left = Math.max(4, Math.min(innerWidth - pop.offsetWidth - 4, r.left)) + "px";
+      pop.style.top = r.top - pop.offsetHeight - 6 + "px";
+      setTimeout(() => document.addEventListener("pointerdown", (e) => { if (!pop.contains(e.target)) pop.hidden = true; }, { once: true }), 0);
     };
     const pad = (keys, cls) => {
       const d = document.createElement("div");
