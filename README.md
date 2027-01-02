@@ -91,6 +91,8 @@ This project is licensed under GPL-3.0-or-later (see LICENSE), because it includ
 
 The **View** button in the top bar switches between the **TI-Nspire** look (calculator body and keys) and the **Solver** look: a clean page with big typeset rows and a Microsoft-Math-Solver-style keyboard (tabs for numbers, functions and letters, with `=`, `<`, `>`, fractions, roots, powers, Greek letters, d/dx, integral, limit). Typing an equation such as `5x-6=30` and pressing **Solve** gives `x = 36/5`. Phones and iPads open in Solver view by default.
 
+**Scan and Draw (Solver view):** tap **Scan** to photograph (or pick) a page of maths, or **Draw** to write it with your finger or Apple Pencil and press **Read it**. An AI vision model turns the picture into rows and solves them. It uses the AI key in `config.js`, so it needs internet and can misread messy writing: check the row it fills in.
+
 ## Typeset maths entry
 
 Calculator rows are real maths editors (MathLive), like the older nspire-web: type `x^2` and the 2 becomes a power, press the ÷ key (or `/`) for a fraction, the √ key for a root. Words such as `solve(`, `factor(`, `integral(` work as typed. Press **▶** (or the right arrow) to leave a power, root or fraction. The **ƒ(x)** button in the top bar switches back to plain text entry. Each row's maths is converted to the plain text the CAS engine reads (`mathedit.js`).
