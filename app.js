@@ -53,7 +53,8 @@
     getKey = () => {
       let k = "";
       try { k = localStorage.getItem("cas-os-key") || ""; } catch (e) { /* storage blocked */ }
-      return k || (window.CAS_CONFIG && window.CAS_CONFIG.openrouterKey) || "";
+      const c = (window.CAS_CONFIG && window.CAS_CONFIG.openrouterKey) || "";
+      return k || (/^PASTE_/.test(c) ? "" : c);
     },
     download = (name, bytes, type) => {
       const a = document.createElement("a");
@@ -1128,7 +1129,8 @@
   const geminiKey = () => {
     let k = "";
     try { k = localStorage.getItem("cas-os-gemini") || ""; } catch (e) { /* storage blocked */ }
-    return k || (window.CAS_CONFIG && window.CAS_CONFIG.geminiKey) || "";
+    const c = (window.CAS_CONFIG && window.CAS_CONFIG.geminiKey) || "";
+    return k || (/^PASTE_/.test(c) ? "" : c);
   };
   async function geminiRequest(system, parts) {
     const key = geminiKey();
