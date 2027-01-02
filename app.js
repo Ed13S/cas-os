@@ -1134,7 +1134,7 @@
     const key = geminiKey();
     if (!key) throw Error("No Gemini key set.");
     let err;
-    for (const model of ["gemini-2.5-flash", "gemini-2.0-flash"]) {
+    for (const model of ["gemini-3.5-flash-lite"]) {
       try {
         const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(key), {
           method: "POST",
