@@ -434,14 +434,14 @@
     page().rows[+x.dataset.row].input = x.value;
     x.focus();
   }
-  async function aiRequest(system, user) {
+  async function aiRequest(system, user, model) {
     const key = getKey();
     if (!key) throw Error("No AI key is set. Put it in config.js.");
     const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
       body: JSON.stringify({
-        model: "openrouter/free",
+        model: model || "openrouter/free",
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },
@@ -1073,6 +1073,113 @@
     host.append(tabs, pads.num, pads.fn, pads.ltr, act);
     show("num");
     host.addEventListener("pointerdown", (e) => e.preventDefault());
+  })();
+  // ---- Scan / Draw: read maths from a photo or a sketch with a vision model ----
+  async function readMathImage(dataUrl) {
+    const sys = "You read handwritten or printed maths from an image. Reply with ONLY the expression or equation on one line in plain ASCII: x^2, sqrt(x), a/b, *, pi, integral(f,x). Use + - * / ^ = ( ). If there are several lines, join them with ' ; '. No words, no LaTeX, no explanation.";
+    const user = [{ type: "text", text: "Transcribe the maths in this image." }, { type: "image_url", image_url: { url: dataUrl } }];
+    let err;
+    for (const m of ["google/gemma-3-27b-it:free", "openrouter/free"]) {
+      try {
+        const t = await aiRequest(sys, user, m);
+        return t.replace(/```[a-z]*|```|\$|\\\(|\\\)/g, "").split("\n")[0].trim();
+      } catch (e) { err = e; }
+    }
+    throw err;
+  }
+  function putInRow(text) {
+    const x = activeInput();
+    if (!x) return;
+    const parts = String(text).split(/\s*;\s*/).filter(Boolean);
+    const p = page();
+    parts.forEach((t, k) => {
+      let row = +x.dataset.row + k;
+      if (!p.rows[row]) p.rows.push({ input: "", output: "" });
+      p.rows[row].input = t;
+      delete p.rows[row].latex;
+    });
+    render();
+    const first = +x.dataset.row;
+    parts.forEach((t, k) => evaluate(first + k));
+    render();
+  }
+  async function scanFile(file) {
+    const st = $("#svStatus");
+    st.textContent = "Reading the image…";
+    try {
+      const url = await new Promise((res, rej) => {
+        const img = new Image();
+        img.onload = () => {
+          const s = Math.min(1, 1200 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+          c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+          const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+          res(c.toDataURL("image/jpeg", 0.85));
+        };
+        img.onerror = () => rej(Error("Could not open that image."));
+        img.src = URL.createObjectURL(file);
+      });
+      const text = await readMathImage(url);
+      if (!text) throw Error("Could not find any maths in the image.");
+      st.textContent = "Read: " + text;
+      putInRow(text);
+    } catch (e) { st.textContent = "Scan failed: " + e.message; }
+  }
+  (function buildScanDraw() {
+    const host = $("#sv");
+    if (!host) return;
+    const bar = document.createElement("div");
+    bar.className = "svmode";
+    bar.innerHTML = '<button data-mode="scan">📷 Scan</button><button data-mode="draw">✎ Draw</button><button data-mode="type" class="on">⌨ Type</button><span id="svStatus"></span>';
+    const file = document.createElement("input");
+    file.type = "file"; file.accept = "image/*"; file.setAttribute("capture", "environment"); file.hidden = true;
+    file.onchange = () => { if (file.files[0]) scanFile(file.files[0]); file.value = ""; };
+    const dr = document.createElement("div");
+    dr.id = "svDraw"; dr.hidden = true;
+    dr.innerHTML = '<canvas width="900" height="360"></canvas><div class="svact d"><button data-d="undo">Undo</button><button data-d="clear">Clear</button><button data-d="read" class="go">Read it ➤</button></div>';
+    host.prepend(bar, file, dr);
+    const cv = dr.querySelector("canvas"), g = cv.getContext("2d");
+    let strokes = [], cur = null;
+    const paint = () => {
+      g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+      g.strokeStyle = "#111"; g.lineWidth = 6; g.lineCap = g.lineJoin = "round";
+      for (const s of strokes) { g.beginPath(); s.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py))); if (s.length === 1) g.lineTo(s[0][0] + 0.1, s[0][1]); g.stroke(); }
+    };
+    const pt = (e) => { const r = cv.getBoundingClientRect(); return [((e.clientX - r.left) * cv.width) / r.width, ((e.clientY - r.top) * cv.height) / r.height]; };
+    cv.style.touchAction = "none";
+    cv.onpointerdown = (e) => { e.preventDefault(); cv.setPointerCapture(e.pointerId); cur = [pt(e)]; strokes.push(cur); paint(); };
+    cv.onpointermove = (e) => { if (cur) { cur.push(pt(e)); paint(); } };
+    cv.onpointerup = cv.onpointercancel = () => (cur = null);
+    dr.onclick = async (e) => {
+      const d = e.target.dataset && e.target.dataset.d;
+      if (d === "undo") strokes.pop();
+      else if (d === "clear") strokes = [];
+      else if (d === "read") {
+        if (!strokes.length) return;
+        const st = $("#svStatus");
+        st.textContent = "Reading your sketch…";
+        try {
+          const text = await readMathImage(cv.toDataURL("image/jpeg", 0.9));
+          if (!text) throw Error("Could not read that. Try writing larger.");
+          st.textContent = "Read: " + text;
+          strokes = []; paint();
+          setMode("type");
+          putInRow(text);
+        } catch (err) { st.textContent = "Couldn't read it: " + err.message; }
+      }
+      paint();
+    };
+    paint();
+    function setMode(m) {
+      bar.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
+      dr.hidden = m !== "draw";
+      host.classList.toggle("drawing", m === "draw");
+    }
+    bar.onclick = (e) => {
+      const m = e.target.dataset && e.target.dataset.mode;
+      if (!m) return;
+      if (m === "scan") file.click();
+      else setMode(m);
+    };
   })();
   function viewMode() {
     let v = null;
